@@ -1,0 +1,35 @@
+{
+  "name": "lightmq",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/taha-kanar/LightMQ.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/taha-kanar/LightMQ/issues"
+  },
+  "homepage": "https://github.com/taha-kanar/LightMQ#readme",
+  "_moduleAliases": {
+    "@services": "services",
+    "@controllers": "controllers",
+    "@routes": "routes",
+    "@middlewares": "middlewares"
+  },
+  "dependencies": {
+    "cors": "^2.8.6",
+    "express": "^5.2.1",
+    "ioredis": "^5.10.0",
+    "module-alias": "^2.3.4",
+    "pg": "^8.20.0",
+    "uuid": "^13.0.0"
+  }
+}

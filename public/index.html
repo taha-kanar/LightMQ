@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LightMQ</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: monospace; background: #0a0a0a; color: #e0e0e0; padding: 2rem; }
+    h1 { font-size: 1.4rem; margin-bottom: 1.5rem; color: #fff; }
+    h1 span { color: #888; font-weight: normal; }
+    .toolbar { display: flex; gap: 0.5rem; margin-bottom: 1.5rem; }
+    input { background: #1a1a1a; border: 1px solid #333; color: #e0e0e0; padding: 0.5rem 0.75rem; font-family: monospace; font-size: 0.85rem; border-radius: 4px; }
+    button { background: #222; border: 1px solid #333; color: #e0e0e0; padding: 0.5rem 1rem; font-family: monospace; font-size: 0.85rem; cursor: pointer; border-radius: 4px; }
+    button:hover { background: #333; }
+    button.danger { color: #f87171; }
+    button.danger:hover { background: #2a1515; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; padding: 0.6rem 1rem; border-bottom: 1px solid #1a1a1a; }
+    th { color: #888; font-size: 0.75rem; text-transform: uppercase; }
+    td { font-size: 0.85rem; }
+    .empty { color: #555; padding: 2rem; text-align: center; }
+    .badge { background: #1a2a1a; color: #4ade80; padding: 0.15rem 0.5rem; border-radius: 3px; font-size: 0.75rem; }
+    .actions { display: flex; gap: 0.4rem; }
+  </style>
+</head>
+<body>
+  <h1>LightMQ <span>dashboard</span></h1>
+
+  <div class="toolbar">
+    <input type="text" id="queueName" placeholder="queue name">
+    <button onclick="createQueue()">Create</button>
+    <button onclick="loadQueues()">Refresh</button>
+  </div>
+
+  <table>
+    <thead>
+      <tr><th>Queue</th><th>Jobs</th><th>Actions</th></tr>
+    </thead>
+    <tbody id="list"></tbody>
+  </table>
+
+  <script>
+    const API = window.location.origin;
+
+    async function loadQueues() {
+      const res = await fetch(`${API}/queues`);
+      const { queues } = await res.json();
+      const list = document.getElementById('list');
+      if (!queues.length) {
+        list.innerHTML = '<tr><td colspan="3" class="empty">No queues</td></tr>';
+        return;
+      }
+      list.innerHTML = queues.map(q => `
+        <tr>
+          <td>${q}</td>
+          <td><span class="badge">active</span></td>
+          <td class="actions">
+            <button onclick="viewJobs('${q}')">Jobs</button>
+            <button class="danger" onclick="deleteQueue('${q}')">Delete</button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    async function createQueue() {
+      const name = document.getElementById('queueName').value.trim();
+      if (!name) return;
+      await fetch(`${API}/queues`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name })
+      });
+      document.getElementById('queueName').value = '';
+      loadQueues();
+    }
+
+    async function deleteQueue(name) {
+      if (!confirm(`Delete queue "${name}"?`)) return;
+      await fetch(`${API}/queues/${name}`, { method: 'DELETE' });
+      loadQueues();
+    }
+
+    async function viewJobs(name) {
+      const res = await fetch(`${API}/queues/${name}/messages`);
+      if (res.status === 204) return alert('No pending jobs');
+      const job = await res.json();
+      alert(JSON.stringify(job, null, 2));
+    }
+
+    loadQueues();
+  </script>
+</body>
+</html>
