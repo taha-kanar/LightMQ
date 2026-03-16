@@ -28,6 +28,7 @@ if (process.env.FRONTEND === 'true') {
   app.use(express.static(path.join(__dirname, 'public')));
 }
 
+app.use(require('@middlewares/auth'));
 app.use('/queues', require('@routes/queue'));
 
 app.listen(PORT, () => {
