@@ -1,16 +1,2 @@
-const db = process.env.DRIVER === 'postgresql' ?
-    require('@services/connections').pg : 
-    require('@services/connections').sqlite;
-
-
-async function write() {
-    
-}
-
-
-
-
-
-
-
-
+// Persistence is handled by cache.js via SNAPSHOT_PATH.
+// This file is kept for backward compatibility.

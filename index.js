@@ -23,14 +23,46 @@ const CORS_ORIGIN = process.env.CORS ? process.env.CORS.split(',') : '*';
 app.use(cors({ origin: CORS_ORIGIN }));
 app.use(express.json());
 
-if (process.env.FRONTEND === 'true') {
-  const path = require('path');
-  app.use(express.static(path.join(__dirname, 'public')));
-}
+// Static files & API docs (no auth required)
+app.use(express.static(path.join(__dirname, 'public')));
 
 app.use(require('@middlewares/auth'));
 app.use('/queues', require('@routes/queue'));
+app.use('/topics', require('@routes/topic'));
+app.use('/webhooks', require('@routes/webhook'));
 
-app.listen(PORT, () => {
-  console.log(`LightMQ listening on port ${PORT}`);
+const cache = require('@services/cache');
+cache.load();
+
+// #3 — Catch rebuild rejection (start server in degraded mode)
+const { rebuildIndexes, startTimers, stopTimers } = require('@services/queue');
+const { rebuildTopicNames } = require('@services/topic');
+const { startWebhookWorker, stopWebhookWorker, rebuildDeliveryIndex } = require('@services/webhook');
+
+Promise.all([
+  rebuildIndexes(),
+  rebuildTopicNames(),
+  rebuildDeliveryIndex(),
+]).catch(err => {
+  console.error('Failed to rebuild:', err);
+}).then(() => {
+  app.listen(PORT, () => {
+    console.log(`LightMQ listening on port ${PORT}`);
+    startTimers();
+    startWebhookWorker();
+  });
 });
+
+// Graceful shutdown
+function gracefulShutdown() {
+  console.log('Shutting down...');
+  stopWebhookWorker().catch(err => {
+    console.error('Error stopping webhook worker:', err);
+  }).finally(() => {
+    stopTimers();
+    process.exit(0);
+  });
+}
+
+process.on('SIGTERM', gracefulShutdown);
+process.on('SIGINT', gracefulShutdown);

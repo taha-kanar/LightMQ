@@ -1,0 +1,32 @@
+services:
+  lightmq-node:
+    build:
+      context: .
+      dockerfile: Dockerfile.node
+    container_name: lightmq-node
+    network_mode: host
+    environment:
+      - PORT=9834
+      - FRONTEND=true
+      - CORS=*
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+    restart: unless-stopped
+
+  lightmq-bun:
+    build:
+      context: .
+      dockerfile: Dockerfile.bun
+    container_name: lightmq-bun
+    network_mode: host
+    environment:
+      - PORT=9835
+      - FRONTEND=true
+      - CORS=*
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+    restart: unless-stopped

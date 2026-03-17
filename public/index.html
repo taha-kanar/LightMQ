@@ -4,91 +4,689 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>LightMQ</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%2334d399'/%3E%3Cstop offset='100%25' stop-color='%2306b6d4'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='6' fill='%230a0f14'/%3E%3Cpath d='M8 10h16M8 16h12M8 22h8' stroke='url(%23g)' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
   <style>
-    * { margin: 0; padding: 0; box-sizing: border-box; }
-    body { font-family: monospace; background: #0a0a0a; color: #e0e0e0; padding: 2rem; }
-    h1 { font-size: 1.4rem; margin-bottom: 1.5rem; color: #fff; }
-    h1 span { color: #888; font-weight: normal; }
-    .toolbar { display: flex; gap: 0.5rem; margin-bottom: 1.5rem; }
-    input { background: #1a1a1a; border: 1px solid #333; color: #e0e0e0; padding: 0.5rem 0.75rem; font-family: monospace; font-size: 0.85rem; border-radius: 4px; }
-    button { background: #222; border: 1px solid #333; color: #e0e0e0; padding: 0.5rem 1rem; font-family: monospace; font-size: 0.85rem; cursor: pointer; border-radius: 4px; }
-    button:hover { background: #333; }
-    button.danger { color: #f87171; }
-    button.danger:hover { background: #2a1515; }
+    :root {
+      --void: #06090d; --surface: #0c1117; --panel: #121820; --raised: #1a222d;
+      --border: #1e2a38; --border-hover: #2a3a4d;
+      --text: #c8d3e0; --text2: #6b7f96; --text3: #3d4f63;
+      --heading: #e8edf4;
+      --cyan: #22d3ee; --cyan-dim: #0e3a42; --cyan-glow: rgba(34,211,238,0.08);
+      --emerald: #34d399; --emerald-dim: #0c2e21;
+      --amber: #fbbf24; --amber-dim: #362608;
+      --rose: #fb7185; --rose-dim: #2d1117;
+      --violet: #a78bfa; --violet-dim: #1c1635;
+      --orange: #fb923c; --orange-dim: #2d1a08;
+      --blue: #60a5fa; --blue-dim: #0e2445;
+      --font-body: 'DM Sans', system-ui, sans-serif;
+      --font-mono: 'JetBrains Mono', 'SF Mono', monospace;
+      --radius: 8px; --radius-sm: 5px;
+    }
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: var(--font-body); background: var(--void); color: var(--text); font-size: 13px;
+           -webkit-font-smoothing: antialiased; }
+    ::selection { background: var(--cyan-dim); color: var(--cyan); }
+    a { color: var(--cyan); text-decoration: none; transition: color 150ms; }
+    a:hover { color: #67e8f9; }
+
+    /* ── Nav ── */
+    nav { display: flex; align-items: center; gap: 1rem; padding: 0 1.25rem; height: 52px;
+          background: var(--surface); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 100;
+          backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+    .nav-logo { display: flex; align-items: center; gap: 0.6rem; font-family: var(--font-mono); font-size: 13px;
+                font-weight: 600; color: var(--heading); letter-spacing: -0.3px; }
+    .nav-logo .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--emerald);
+                     box-shadow: 0 0 8px var(--emerald); animation: pulse 2s ease-in-out infinite; }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+    .nav-links { display: flex; gap: 2px; margin-left: 1.5rem; }
+    .nav-links a { padding: 0.4rem 0.75rem; border-radius: var(--radius-sm); color: var(--text2);
+                   font-size: 12.5px; font-weight: 500; transition: all 150ms; }
+    .nav-links a:hover { color: var(--text); background: var(--raised); text-decoration: none; }
+    .nav-links a.active { color: var(--heading); background: var(--raised); }
+    .nav-right { margin-left: auto; }
+    .nav-right button { background: var(--raised); border: 1px solid var(--border); color: var(--text2);
+                        cursor: pointer; font-family: var(--font-body); font-size: 11.5px; padding: 0.3rem 0.7rem;
+                        border-radius: var(--radius-sm); transition: all 150ms; font-weight: 500; }
+    .nav-right button:hover { border-color: var(--border-hover); color: var(--text); }
+
+    /* ── Layout ── */
+    main { max-width: 1120px; margin: 0 auto; padding: 1.75rem 1.5rem; }
+    .view { animation: viewIn 250ms ease; }
+    @keyframes viewIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+    /* ── Headings ── */
+    .page-head { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 1.5rem; flex-wrap: wrap; }
+    .page-head h2 { font-family: var(--font-mono); font-size: 1.1rem; font-weight: 600; color: var(--heading); letter-spacing: -0.5px; }
+    .page-head .back { font-size: 12px; color: var(--text2); }
+    .page-head .back:hover { color: var(--cyan); }
+
+    /* ── Buttons ── */
+    .btn { background: var(--raised); border: 1px solid var(--border); color: var(--text);
+           padding: 0.45rem 0.9rem; font-family: var(--font-body); font-size: 12px; font-weight: 500;
+           cursor: pointer; border-radius: var(--radius-sm); transition: all 150ms; white-space: nowrap; }
+    .btn:hover { border-color: var(--border-hover); background: #1f2937; }
+    .btn-primary { background: linear-gradient(135deg, #0e7490, #0891b2); border-color: #0e7490; color: #fff; }
+    .btn-primary:hover { background: linear-gradient(135deg, #0891b2, #06b6d4); box-shadow: 0 0 12px rgba(8,145,178,0.3); }
+    .btn-danger { color: var(--rose); border-color: var(--rose-dim); }
+    .btn-danger:hover { background: var(--rose-dim); }
+    .btn-sm { padding: 0.25rem 0.6rem; font-size: 11px; }
+    .btn-group { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+
+    /* ── Forms ── */
+    .form-row { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; margin-bottom: 1.25rem; }
+    input, select, textarea {
+      background: var(--panel); border: 1px solid var(--border); color: var(--text);
+      padding: 0.45rem 0.75rem; font-family: var(--font-mono); font-size: 12px; border-radius: var(--radius-sm);
+      transition: border-color 150ms; }
+    input:focus, select:focus, textarea:focus { outline: none; border-color: var(--cyan); box-shadow: 0 0 0 2px var(--cyan-dim); }
+    textarea { resize: vertical; min-height: 80px; width: 100%; font-family: var(--font-mono); }
+    label { font-size: 11px; color: var(--text2); display: block; margin-bottom: 0.3rem; font-weight: 500;
+            text-transform: uppercase; letter-spacing: 0.5px; }
+    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.75rem; margin-bottom: 1rem; }
+    .form-grid > div { display: flex; flex-direction: column; }
+    .advanced-toggle { font-size: 11px; color: var(--text3); cursor: pointer; user-select: none; font-weight: 500; }
+    .advanced-toggle:hover { color: var(--text2); }
+    .advanced { display: none; }
+    .advanced.open { display: block; margin-top: 0.75rem; }
+
+    /* ── Tables ── */
+    .table-wrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--border);
+                  border-radius: var(--radius); }
     table { width: 100%; border-collapse: collapse; }
-    th, td { text-align: left; padding: 0.6rem 1rem; border-bottom: 1px solid #1a1a1a; }
-    th { color: #888; font-size: 0.75rem; text-transform: uppercase; }
-    td { font-size: 0.85rem; }
-    .empty { color: #555; padding: 2rem; text-align: center; }
-    .badge { background: #1a2a1a; color: #4ade80; padding: 0.15rem 0.5rem; border-radius: 3px; font-size: 0.75rem; }
-    .actions { display: flex; gap: 0.4rem; }
+    th { text-align: left; padding: 0.6rem 0.85rem; color: var(--text3); font-size: 10.5px;
+         text-transform: uppercase; letter-spacing: 0.8px; font-weight: 600; font-family: var(--font-body);
+         border-bottom: 1px solid var(--border); background: var(--panel); }
+    td { padding: 0.6rem 0.85rem; border-bottom: 1px solid rgba(30,42,56,0.5); font-size: 12.5px; }
+    tr:last-child td { border-bottom: none; }
+    tr.clickable { cursor: pointer; transition: background 120ms; }
+    tr.clickable:hover td { background: var(--raised); }
+    .empty-row { color: var(--text3); text-align: center; padding: 2.5rem 1rem; font-size: 12.5px; }
+    .mono { font-family: var(--font-mono); font-size: 11px; color: var(--text2); }
+    .truncate { max-width: 250px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    /* ── Badges ── */
+    .badge { display: inline-flex; align-items: center; gap: 4px; padding: 0.15rem 0.55rem; border-radius: 4px;
+             font-size: 10.5px; font-weight: 600; font-family: var(--font-mono); letter-spacing: 0.3px; }
+    .b-pending { background: var(--cyan-dim); color: var(--cyan); }
+    .b-acquired { background: var(--amber-dim); color: var(--amber); }
+    .b-completed { background: var(--emerald-dim); color: var(--emerald); }
+    .b-dlq, .b-dead-lettered, .b-failed { background: var(--rose-dim); color: var(--rose); }
+    .b-delayed { background: var(--violet-dim); color: var(--violet); }
+    .b-paused { background: var(--orange-dim); color: var(--orange); }
+    .b-queue { background: var(--blue-dim); color: var(--blue); }
+    .b-webhook { background: var(--violet-dim); color: var(--violet); }
+
+    /* ── Stats Grid ── */
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.6rem; margin-bottom: 1.5rem; }
+    .stat-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+                 padding: 1rem 1rem 0.85rem; position: relative; overflow: hidden; transition: border-color 200ms; }
+    .stat-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px; }
+    .stat-card:hover { border-color: var(--border-hover); }
+    .stat-card .num { font-family: var(--font-mono); font-size: 1.6rem; font-weight: 600; letter-spacing: -1px;
+                      transition: color 200ms; }
+    .stat-card .label { font-size: 10.5px; color: var(--text3); margin-top: 0.2rem; text-transform: uppercase;
+                        letter-spacing: 0.8px; font-weight: 600; }
+    .stat-card.pending .num { color: var(--cyan); }
+    .stat-card.pending::before { background: linear-gradient(90deg, var(--cyan), transparent); }
+    .stat-card.delayed .num { color: var(--violet); }
+    .stat-card.delayed::before { background: linear-gradient(90deg, var(--violet), transparent); }
+    .stat-card.acquired .num { color: var(--amber); }
+    .stat-card.acquired::before { background: linear-gradient(90deg, var(--amber), transparent); }
+    .stat-card.completed .num { color: var(--emerald); }
+    .stat-card.completed::before { background: linear-gradient(90deg, var(--emerald), transparent); }
+    .stat-card.dlq .num { color: var(--rose); }
+    .stat-card.dlq::before { background: linear-gradient(90deg, var(--rose), transparent); }
+
+    /* ── Tabs ── */
+    .tabs { display: flex; gap: 0; border-bottom: 1px solid var(--border); margin-bottom: 1.25rem; }
+    .tab { padding: 0.55rem 1rem; font-size: 12.5px; color: var(--text2); cursor: pointer;
+           border-bottom: 2px solid transparent; font-family: var(--font-body); font-weight: 500;
+           background: none; border-top: none; border-left: none; border-right: none; transition: all 150ms; }
+    .tab:hover { color: var(--text); }
+    .tab.active { color: var(--cyan); border-bottom-color: var(--cyan); }
+    .tab-content { min-height: 200px; }
+
+    /* ── Toast ── */
+    #toast-container { position: fixed; top: 60px; right: 1rem; z-index: 1000; display: flex; flex-direction: column; gap: 0.5rem; }
+    .toast { padding: 0.6rem 1rem; border-radius: var(--radius-sm); font-size: 12px; font-family: var(--font-body);
+             font-weight: 500; animation: toastIn 250ms cubic-bezier(0.16,1,0.3,1); min-width: 200px;
+             backdrop-filter: blur(8px); }
+    .toast-success { background: var(--emerald-dim); color: var(--emerald); border: 1px solid #166534; }
+    .toast-error { background: var(--rose-dim); color: var(--rose); border: 1px solid #7f1d1d; }
+    .toast-info { background: var(--cyan-dim); color: var(--cyan); border: 1px solid #0e4d5c; }
+    @keyframes toastIn { from { opacity: 0; transform: translateX(24px) scale(0.95); } to { opacity: 1; transform: none; } }
+
+    /* ── Modal ── */
+    #modal-overlay { display: none; position: fixed; inset: 0; background: rgba(6,9,13,0.85);
+                     backdrop-filter: blur(4px); z-index: 200; justify-content: center; align-items: center; }
+    #modal-overlay.open { display: flex; }
+    .modal { background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+             padding: 1.5rem; min-width: 360px; max-width: 90vw; max-height: 80vh; overflow-y: auto;
+             box-shadow: 0 20px 60px rgba(0,0,0,0.5); animation: modalIn 200ms cubic-bezier(0.16,1,0.3,1); }
+    @keyframes modalIn { from { opacity: 0; transform: scale(0.95) translateY(8px); } to { opacity: 1; transform: none; } }
+    .modal h3 { font-family: var(--font-mono); font-size: 14px; margin-bottom: 1.25rem; color: var(--heading); font-weight: 600; }
+    .modal-actions { display: flex; gap: 0.5rem; justify-content: flex-end; margin-top: 1.25rem; }
+
+    /* ── Spinner ── */
+    .spinner { display: inline-block; width: 18px; height: 18px; border: 2px solid var(--border);
+               border-top-color: var(--cyan); border-radius: 50%; animation: spin 700ms linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .loading-center { display: flex; justify-content: center; padding: 2.5rem; }
+
+    /* ── JSON ── */
+    .json-preview { font-family: var(--font-mono); font-size: 11px; color: var(--text3); max-width: 300px;
+                    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; transition: color 150ms; }
+    .json-preview:hover { color: var(--text2); }
+    .json-full { background: var(--void); padding: 1rem; border-radius: var(--radius-sm); border: 1px solid var(--border);
+                 font-family: var(--font-mono); font-size: 11px; white-space: pre-wrap; word-break: break-all;
+                 max-height: 400px; overflow-y: auto; color: var(--text); line-height: 1.6; }
+
+    /* ── Responsive ── */
+    @media (max-width: 768px) {
+      nav { gap: 0.5rem; padding: 0 0.75rem; }
+      .nav-links { margin-left: 0.5rem; }
+      main { padding: 1.25rem 0.75rem; }
+      .stats { grid-template-columns: repeat(2, 1fr); }
+      .form-row { flex-direction: column; align-items: stretch; }
+      .page-head { flex-direction: column; align-items: flex-start; gap: 0.5rem; }
+    }
   </style>
 </head>
 <body>
-  <h1>LightMQ <span>dashboard</span></h1>
+  <nav>
+    <div class="nav-logo"><div class="dot"></div>LightMQ</div>
+    <div class="nav-links">
+      <a href="#queues" id="nav-queues">Queues</a>
+      <a href="#topics" id="nav-topics">Topics</a>
+      <a href="#webhooks" id="nav-webhooks">Deliveries</a>
+      <a href="docs/" id="nav-docs" target="_blank">API Docs</a>
+    </div>
+    <div class="nav-right">
+      <button id="auth-btn" onclick="showAuthModal()">Login</button>
+    </div>
+  </nav>
+  <main id="app"></main>
+  <div id="toast-container"></div>
+  <div id="modal-overlay" onclick="if(event.target===this)closeModal()"></div>
 
-  <div class="toolbar">
-    <input type="text" id="queueName" placeholder="queue name">
-    <button onclick="createQueue()">Create</button>
-    <button onclick="loadQueues()">Refresh</button>
-  </div>
+<script>
+const API = window.location.origin;
+const POLL_MS = 3000;
+const state = { auth: null, pollTimer: null, mountId: 0, tabVisible: true, queueMeta: {} };
 
-  <table>
-    <thead>
-      <tr><th>Queue</th><th>Jobs</th><th>Actions</th></tr>
-    </thead>
-    <tbody id="list"></tbody>
-  </table>
+const api = {
+  async req(method, path, body) {
+    const h = {};
+    if (state.auth) h['Authorization'] = 'Basic ' + btoa(state.auth.key + ':' + state.auth.secret);
+    if (body !== undefined) h['Content-Type'] = 'application/json';
+    const opts = { method, headers: h };
+    if (body !== undefined) opts.body = JSON.stringify(body);
+    const res = await fetch(API + path, opts);
+    if (res.status === 401) { showAuthModal(); throw new Error('Unauthorized'); }
+    if (res.status === 204) return null;
+    if (!res.ok) { const e = await res.json().catch(() => ({})); throw new Error(e.error || res.statusText); }
+    return res.json().catch(() => null);
+  },
+  listQueues() { return this.req('GET', '/queues'); },
+  createQueue(name, opts) { return this.req('POST', '/queues', { name, ...opts }); },
+  deleteQueue(n) { return this.req('DELETE', '/queues/' + encodeURIComponent(n)); },
+  getStats(n) { return this.req('GET', '/queues/' + encodeURIComponent(n) + '/stats'); },
+  peek(n, c=50) { return this.req('GET', '/queues/' + encodeURIComponent(n) + '/messages/peek?count=' + c); },
+  publish(n, data, o={}) { return this.req('POST', '/queues/' + encodeURIComponent(n) + '/messages', { data, ...o }); },
+  pauseQueue(n) { return this.req('POST', '/queues/' + encodeURIComponent(n) + '/pause'); },
+  resumeQueue(n) { return this.req('POST', '/queues/' + encodeURIComponent(n) + '/resume'); },
+  setRateLimit(n, rate) { return this.req('POST', '/queues/' + encodeURIComponent(n) + '/rate-limit', { rate }); },
+  listDLQ(n, c=50) { return this.req('GET', '/queues/' + encodeURIComponent(n) + '/dlq/messages?count=' + c); },
+  requeueDLQ(n, id) { return this.req('POST', '/queues/' + encodeURIComponent(n) + '/dlq/messages/' + id + '/requeue'); },
+  getWebhook(n) { return this.req('GET', '/queues/' + encodeURIComponent(n) + '/webhook'); },
+  setWebhook(n, cfg) { return this.req('PUT', '/queues/' + encodeURIComponent(n) + '/webhook', cfg); },
+  removeWebhook(n) { return this.req('DELETE', '/queues/' + encodeURIComponent(n) + '/webhook'); },
+  listTopics() { return this.req('GET', '/topics'); },
+  createTopic(name) { return this.req('POST', '/topics', { name }); },
+  deleteTopic(n) { return this.req('DELETE', '/topics/' + encodeURIComponent(n)); },
+  listSubs(n) { return this.req('GET', '/topics/' + encodeURIComponent(n) + '/subscriptions'); },
+  addSub(n, body) { return this.req('POST', '/topics/' + encodeURIComponent(n) + '/subscriptions', body); },
+  removeSub(n, s) { return this.req('DELETE', '/topics/' + encodeURIComponent(n) + '/subscriptions/' + encodeURIComponent(s)); },
+  publishTopic(n, data, o={}) { return this.req('POST', '/topics/' + encodeURIComponent(n) + '/messages', { data, ...o }); },
+  listDeliveries(q={}) {
+    const p = new URLSearchParams();
+    if (q.status) p.set('status', q.status);
+    if (q.queue) p.set('queue', q.queue);
+    if (q.topic) p.set('topic', q.topic);
+    p.set('limit', q.limit || 100);
+    return this.req('GET', '/webhooks/deliveries?' + p);
+  },
+  retryDelivery(id) { return this.req('POST', '/webhooks/deliveries/' + id + '/retry'); },
+};
 
-  <script>
-    const API = window.location.origin;
+function $(sel) { return document.querySelector(sel); }
+function $$(sel) { return document.querySelectorAll(sel); }
+function esc(s) { const d = document.createElement('div'); d.textContent = String(s ?? ''); return d.innerHTML; }
 
-    async function loadQueues() {
-      const res = await fetch(`${API}/queues`);
-      const { queues } = await res.json();
-      const list = document.getElementById('list');
-      if (!queues.length) {
-        list.innerHTML = '<tr><td colspan="3" class="empty">No queues</td></tr>';
-        return;
-      }
-      list.innerHTML = queues.map(q => `
-        <tr>
-          <td>${q}</td>
-          <td><span class="badge">active</span></td>
-          <td class="actions">
-            <button onclick="viewJobs('${q}')">Jobs</button>
-            <button class="danger" onclick="deleteQueue('${q}')">Delete</button>
-          </td>
-        </tr>
-      `).join('');
-    }
+function toast(msg, type='info') {
+  const el = document.createElement('div');
+  el.className = 'toast toast-' + type;
+  el.textContent = msg;
+  $('#toast-container').appendChild(el);
+  setTimeout(() => el.remove(), 3500);
+}
 
-    async function createQueue() {
-      const name = document.getElementById('queueName').value.trim();
-      if (!name) return;
-      await fetch(`${API}/queues`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name })
-      });
-      document.getElementById('queueName').value = '';
-      loadQueues();
-    }
+function showModal(title, html, onConfirm) {
+  const ov = $('#modal-overlay');
+  ov.innerHTML = `<div class="modal"><h3>${esc(title)}</h3><div id="modal-body">${html}</div>
+    <div class="modal-actions">${onConfirm ? '<button class="btn" onclick="closeModal()">Cancel</button><button class="btn btn-primary" id="modal-ok">Confirm</button>' : '<button class="btn" onclick="closeModal()">Close</button>'}</div></div>`;
+  ov.classList.add('open');
+  if (onConfirm) $('#modal-ok').onclick = () => { onConfirm(); closeModal(); };
+}
+function closeModal() { $('#modal-overlay').classList.remove('open'); $('#modal-overlay').innerHTML = ''; }
 
-    async function deleteQueue(name) {
-      if (!confirm(`Delete queue "${name}"?`)) return;
-      await fetch(`${API}/queues/${name}`, { method: 'DELETE' });
-      loadQueues();
-    }
+function showAuthModal() {
+  const html = `<div class="form-grid"><div><label>API Key</label><input id="auth-key" placeholder="API_KEY"></div>
+    <div><label>API Secret</label><input id="auth-secret" type="password" placeholder="API_SECRET"></div></div>`;
+  showModal('Authentication', html, () => {
+    const key = $('#auth-key').value.trim(), secret = $('#auth-secret').value.trim();
+    if (!key || !secret) return;
+    state.auth = { key, secret };
+    localStorage.setItem('lmq_auth', JSON.stringify(state.auth));
+    updateAuthBtn(); toast('Authenticated', 'success'); route();
+  });
+}
+function updateAuthBtn() {
+  $('#auth-btn').textContent = state.auth ? 'Logout' : 'Login';
+  $('#auth-btn').onclick = state.auth ? () => { state.auth = null; localStorage.removeItem('lmq_auth'); updateAuthBtn(); toast('Logged out', 'info'); route(); } : showAuthModal;
+}
 
-    async function viewJobs(name) {
-      const res = await fetch(`${API}/queues/${name}/messages`);
-      if (res.status === 204) return alert('No pending jobs');
-      const job = await res.json();
-      alert(JSON.stringify(job, null, 2));
-    }
+function fmtTime(ts) {
+  if (!ts) return '\u2014';
+  const d = new Date(ts), diff = (Date.now() - d.getTime()) / 1000;
+  if (diff < 60) return Math.floor(diff) + 's ago';
+  if (diff < 3600) return Math.floor(diff / 60) + 'm ago';
+  if (diff < 86400) return Math.floor(diff / 3600) + 'h ago';
+  return d.toLocaleDateString() + ' ' + d.toLocaleTimeString();
+}
+function fmtJSON(data) { try { return JSON.stringify(data); } catch { return String(data); } }
 
-    loadQueues();
-  </script>
+function startPoll(fn) {
+  stopPoll();
+  const safe = () => { try { Promise.resolve(fn()).catch(e => console.error('Poll:', e)); } catch(e) { console.error('Poll:', e); } };
+  safe();
+  state.pollTimer = setInterval(() => { if (state.tabVisible) safe(); }, POLL_MS);
+}
+function stopPoll() { if (state.pollTimer) { clearInterval(state.pollTimer); state.pollTimer = null; } }
+function loading() { return '<div class="loading-center"><div class="spinner"></div></div>'; }
+
+// ── Router ──
+let routeDebounce = null;
+function route() { clearTimeout(routeDebounce); routeDebounce = setTimeout(_route, 50); }
+function _route() {
+  stopPoll(); state.mountId++;
+  const hash = location.hash.slice(1) || 'queues';
+  const parts = hash.split('/');
+  $$('.nav-links a').forEach(a => a.classList.remove('active'));
+  const navEl = $('#nav-' + parts[0]); if (navEl) navEl.classList.add('active');
+  const app = $('#app');
+  if (parts[0] === 'queues' && parts[1]) renderQueueDetail(app, decodeURIComponent(parts[1]));
+  else if (parts[0] === 'queues') renderQueueList(app);
+  else if (parts[0] === 'topics' && parts[1]) renderTopicDetail(app, decodeURIComponent(parts[1]));
+  else if (parts[0] === 'topics') renderTopicList(app);
+  else if (parts[0] === 'webhooks') renderDeliveries(app);
+  else renderQueueList(app);
+}
+
+// ── Queue List ──
+function renderQueueList(app) {
+  const mid = state.mountId;
+  app.innerHTML = `<div class="view">
+    <div class="page-head"><h2>Queues</h2></div>
+    <div class="form-row">
+      <input id="cq-name" placeholder="queue name" onkeydown="if(event.key==='Enter')createQ()">
+      <button class="btn btn-primary" onclick="createQ()">Create Queue</button>
+      <span class="advanced-toggle" onclick="this.nextElementSibling.classList.toggle('open')">+ Advanced</span>
+      <div class="advanced" id="cq-adv"><div class="form-grid">
+        <div><label>Default TTL (ms)</label><input id="cq-ttl" type="number" placeholder="none"></div>
+        <div><label>Max Retries</label><input id="cq-retries" type="number" placeholder="3"></div>
+        <div><label>Visibility Timeout (ms)</label><input id="cq-vis" type="number" placeholder="30000"></div>
+      </div></div>
+    </div>
+    <div class="table-wrap"><table><thead><tr>
+      <th>Queue</th><th>Pending</th><th>Acquired</th><th>Delayed</th><th>DLQ</th><th>Total</th><th></th>
+    </tr></thead><tbody id="q-list"><tr><td colspan="7" class="empty-row"><div class="spinner"></div></td></tr></tbody></table></div>
+  </div>`;
+  async function refresh() {
+    if (state.mountId !== mid) return;
+    const tbody = document.getElementById('q-list'); if (!tbody) return;
+    try {
+      const data = await api.listQueues(); if (state.mountId !== mid) return;
+      const queues = (data && data.queues) || [];
+      if (!queues.length) { tbody.innerHTML = '<tr><td colspan="7" class="empty-row">No queues yet. Create one above.</td></tr>'; return; }
+      const stats = await Promise.allSettled(queues.map(q => api.getStats(q)));
+      if (state.mountId !== mid) return;
+      tbody.innerHTML = queues.map((q, i) => {
+        const s = stats[i].status === 'fulfilled' ? stats[i].value : {};
+        return `<tr class="clickable" onclick="location.hash='queues/${encodeURIComponent(q)}'">
+          <td><strong style="color:var(--heading)">${esc(q)}</strong></td>
+          <td><span class="badge b-pending">${s.pending ?? '-'}</span></td>
+          <td><span class="badge b-acquired">${s.acquired ?? '-'}</span></td>
+          <td><span class="badge b-delayed">${s.delayed ?? '-'}</span></td>
+          <td><span class="badge b-dlq">${s.dlq ?? '-'}</span></td>
+          <td style="color:var(--text2)">${s.total ?? '-'}</td>
+          <td><button class="btn btn-sm btn-danger" onclick="event.stopPropagation();delQ('${esc(q)}')">Delete</button></td>
+        </tr>`; }).join('');
+    } catch (e) { if (e.message !== 'Unauthorized') { tbody.innerHTML = '<tr><td colspan="7" class="empty-row">Failed to load</td></tr>'; toast(e.message, 'error'); } }
+  }
+  startPoll(refresh);
+}
+window.createQ = async function() {
+  const name = $('#cq-name').value.trim(); if (!name) return;
+  const opts = {};
+  const ttl = $('#cq-ttl')?.value; if (ttl) opts.defaultTTL = +ttl;
+  const retries = $('#cq-retries')?.value; if (retries !== '' && retries !== undefined) opts.maxRetries = +retries;
+  const vis = $('#cq-vis')?.value; if (vis) opts.visibilityTimeout = +vis;
+  try { await api.createQueue(name, opts); $('#cq-name').value = ''; toast('Queue created', 'success'); }
+  catch (e) { toast(e.message, 'error'); }
+};
+window.delQ = async function(name) {
+  showModal('Delete Queue', `<p style="color:var(--text)">Delete queue <strong style="color:var(--heading)">${esc(name)}</strong> and all its messages?</p>`, async () => {
+    try { await api.deleteQueue(name); toast('Queue deleted', 'success'); } catch (e) { toast(e.message, 'error'); }
+  });
+};
+
+// ── Queue Detail ──
+function renderQueueDetail(app, name) {
+  const mid = state.mountId;
+  app.innerHTML = `<div class="view">
+    <div class="page-head">
+      <a class="back" href="#queues">&larr; Queues</a>
+      <h2>${esc(name)}</h2>
+      <span id="qd-badges"></span>
+    </div>
+    <div class="stats" id="qd-stats">${loading()}</div>
+    <div class="btn-group" style="margin-bottom:1.25rem">
+      <button class="btn" id="qd-pause" onclick="togglePause('${esc(name)}')">Pause</button>
+      <button class="btn" onclick="promptRateLimit('${esc(name)}')">Rate Limit</button>
+      <button class="btn btn-danger" onclick="delQDetail('${esc(name)}')">Delete Queue</button>
+    </div>
+    <div class="tabs">
+      <button class="tab active" onclick="switchTab(this,'messages','${esc(name)}')">Messages</button>
+      <button class="tab" onclick="switchTab(this,'dlq','${esc(name)}')">DLQ</button>
+      <button class="tab" onclick="switchTab(this,'publish','${esc(name)}')">Publish</button>
+      <button class="tab" onclick="switchTab(this,'webhook','${esc(name)}')">Webhook</button>
+    </div>
+    <div class="tab-content" id="qd-tab"></div>
+  </div>`;
+  function updateBadges() {
+    const m = state.queueMeta[name] || {};
+    let html = '';
+    if (m.paused) html += ' <span class="badge b-paused">PAUSED</span>';
+    if (m.rateLimit) html += ` <span class="badge b-delayed">${m.rateLimit} msg/s</span>`;
+    const el = $('#qd-badges'); if (el) el.innerHTML = html;
+    const pb = $('#qd-pause'); if (pb) pb.textContent = m.paused ? 'Resume' : 'Pause';
+  }
+  async function refreshStats() {
+    if (state.mountId !== mid) return;
+    const el = document.getElementById('qd-stats'); if (!el) return;
+    try {
+      const s = await api.getStats(name); if (state.mountId !== mid) return;
+      el.innerHTML = ['pending','delayed','acquired','completed','dlq'].map(k =>
+        `<div class="stat-card ${k}"><div class="num">${s[k] ?? 0}</div><div class="label">${k}</div></div>`
+      ).join('');
+      updateBadges();
+    } catch (e) { if (e.message !== 'Unauthorized') { el.innerHTML = '<p class="empty-row">Failed to load stats</p>'; toast(e.message, 'error'); } }
+  }
+  startPoll(refreshStats);
+  switchTab($('.tab.active'), 'messages', name);
+}
+window.switchTab = function(el, tab, name) {
+  $$('.tab').forEach(t => t.classList.remove('active')); el.classList.add('active');
+  const tc = $('#qd-tab');
+  if (tab === 'messages') loadMessagesTab(tc, name);
+  else if (tab === 'dlq') loadDLQTab(tc, name);
+  else if (tab === 'publish') loadPublishTab(tc, name);
+  else if (tab === 'webhook') loadWebhookTab(tc, name);
+};
+async function loadMessagesTab(tc, name) {
+  tc.innerHTML = loading();
+  try {
+    const data = await api.peek(name, 50);
+    const jobs = data === null ? [] : (data.jobs || [data]);
+    tc.innerHTML = `<div class="form-row"><button class="btn btn-sm" onclick="switchTab(document.querySelector('.tab.active'),'messages','${esc(name)}')">Refresh</button>
+      <span class="mono" style="color:var(--text3)">${jobs.length} message${jobs.length !== 1 ? 's' : ''} (peek)</span></div>` + renderJobTable(jobs);
+  } catch (e) { tc.innerHTML = '<p class="empty-row">' + esc(e.message) + '</p>'; }
+}
+async function loadDLQTab(tc, name) {
+  tc.innerHTML = loading();
+  try {
+    const data = await api.listDLQ(name, 50); const msgs = data?.messages || [];
+    tc.innerHTML = `<div class="form-row"><button class="btn btn-sm" onclick="switchTab(document.querySelector('.tab.active'),'dlq','${esc(name)}')">Refresh</button>
+      <span class="mono" style="color:var(--text3)">${msgs.length} dead-lettered</span></div>`;
+    if (!msgs.length) { tc.innerHTML += '<p class="empty-row">No dead-lettered messages</p>'; return; }
+    tc.innerHTML += '<div class="table-wrap"><table><thead><tr><th>ID</th><th>Retries</th><th>Created</th><th>Data</th><th></th></tr></thead><tbody>' +
+      msgs.map(j => `<tr>
+        <td class="mono">${esc(j.id?.slice(0,13))}\u2026</td>
+        <td>${j.retryCount}</td>
+        <td class="mono">${fmtTime(j.createdAt)}</td>
+        <td><span class="json-preview" onclick="showModal('Job Data','<div class=json-full>'+esc(JSON.stringify(j.data,null,2))+'</div>')">${esc(fmtJSON(j.data).slice(0, 80))}</span></td>
+        <td><button class="btn btn-sm" onclick="requeueMsg('${esc(name)}','${j.id}')">Requeue</button></td>
+      </tr>`).join('') + '</tbody></table></div>';
+  } catch (e) { tc.innerHTML = '<p class="empty-row">' + esc(e.message) + '</p>'; }
+}
+function loadPublishTab(tc, name) {
+  tc.innerHTML = `<div class="form-grid">
+    <div style="grid-column:1/-1"><label>Data (JSON)</label><textarea id="pub-data" placeholder='{"key": "value"}'></textarea></div>
+    <div><label>Priority</label><input id="pub-prio" type="number" value="0"></div>
+    <div><label>Delay (ms)</label><input id="pub-delay" type="number" value="0"></div>
+    <div><label>TTL (ms)</label><input id="pub-ttl" type="number" placeholder="none"></div>
+  </div><button class="btn btn-primary" onclick="pubMsg('${esc(name)}')">Publish Message</button>`;
+}
+async function loadWebhookTab(tc, name) {
+  tc.innerHTML = loading();
+  try {
+    const wh = await api.getWebhook(name);
+    if (!wh) { tc.innerHTML = `<p class="empty-row" style="margin-bottom:1rem">No webhook configured</p>` + webhookForm(name); }
+    else { tc.innerHTML = `<div style="margin-bottom:1rem;line-height:1.8">
+      <p><span style="color:var(--text3)">URL</span> <span class="mono">${esc(wh.url)}</span></p>
+      <p><span style="color:var(--text3)">Secret</span> ${wh.secret || 'none'}</p>
+      <p><span style="color:var(--text3)">Auto ACK</span> ${wh.autoAck ? '<span class="badge b-completed">Yes</span>' : 'No'}</p>
+      ${wh.headers && Object.keys(wh.headers).length ? '<p><span style="color:var(--text3)">Headers</span> <span class="mono">' + esc(JSON.stringify(wh.headers)) + '</span></p>' : ''}
+    </div><button class="btn btn-danger" onclick="rmWebhook('${esc(name)}')">Remove Webhook</button>`; }
+  } catch (e) { tc.innerHTML = '<p class="empty-row">' + esc(e.message) + '</p>'; }
+}
+function webhookForm(name) {
+  return `<div class="form-grid">
+    <div style="grid-column:1/-1"><label>URL</label><input id="wh-url" placeholder="https://example.com/hook" style="width:100%"></div>
+    <div><label>Secret</label><input id="wh-secret" placeholder="optional"></div>
+    <div><label>Auto ACK</label><select id="wh-ack"><option value="false">No</option><option value="true">Yes</option></select></div>
+    <div style="grid-column:1/-1"><label>Custom Headers (JSON)</label><input id="wh-headers" placeholder='{"X-Custom":"value"}'></div>
+  </div><button class="btn btn-primary" onclick="saveWebhook('${esc(name)}')">Save Webhook</button>`;
+}
+function renderJobTable(jobs) {
+  if (!jobs.length) return '<p class="empty-row">No pending messages</p>';
+  return '<div class="table-wrap"><table><thead><tr><th>ID</th><th>Priority</th><th>Status</th><th>Created</th><th>Data</th></tr></thead><tbody>' +
+    jobs.map(j => `<tr>
+      <td class="mono">${esc(j.id?.slice(0,13))}\u2026</td>
+      <td>${j.priority || 0}</td>
+      <td><span class="badge b-${j.status}">${j.status}</span></td>
+      <td class="mono">${fmtTime(j.createdAt)}</td>
+      <td><span class="json-preview" onclick="showModal('Job Data','<div class=json-full>'+esc(JSON.stringify(j.data,null,2))+'</div>')">${esc(fmtJSON(j.data).slice(0, 80))}</span></td>
+    </tr>`).join('') + '</tbody></table></div>';
+}
+
+window.togglePause = async function(name) {
+  const m = state.queueMeta[name] || {};
+  try { const res = m.paused ? await api.resumeQueue(name) : await api.pauseQueue(name);
+    state.queueMeta[name] = { ...m, paused: res.paused, rateLimit: res.rateLimit };
+    toast(res.paused ? 'Queue paused' : 'Queue resumed', 'success');
+  } catch (e) { toast(e.message, 'error'); }
+};
+window.promptRateLimit = function(name) {
+  showModal('Set Rate Limit', '<div><label>Messages per second (0 to clear)</label><input id="rl-val" type="number" value="0"></div>', async () => {
+    try { const rate = +$('#rl-val').value;
+      const res = await api.setRateLimit(name, rate || null);
+      state.queueMeta[name] = { ...(state.queueMeta[name] || {}), rateLimit: res.rateLimit };
+      toast(rate ? `Rate limit: ${rate}/s` : 'Rate limit cleared', 'success');
+    } catch (e) { toast(e.message, 'error'); }
+  });
+};
+window.delQDetail = function(name) {
+  showModal('Delete Queue', `<p style="color:var(--text)">Delete <strong style="color:var(--heading)">${esc(name)}</strong> and all messages?</p>`, async () => {
+    try { await api.deleteQueue(name); toast('Deleted', 'success'); location.hash = 'queues'; } catch (e) { toast(e.message, 'error'); }
+  });
+};
+window.pubMsg = async function(name) {
+  try { const raw = $('#pub-data').value.trim(); const data = raw ? JSON.parse(raw) : null;
+    if (data === null) { toast('Data is required', 'error'); return; }
+    const opts = {}; const p = +$('#pub-prio').value; if (p) opts.priority = p;
+    const d = +$('#pub-delay').value; if (d) opts.delay = d;
+    const t = $('#pub-ttl').value; if (t) opts.ttl = +t;
+    await api.publish(name, data, opts); toast('Message published', 'success'); $('#pub-data').value = '';
+  } catch (e) { toast(e.message, 'error'); }
+};
+window.requeueMsg = async function(name, id) {
+  try { await api.requeueDLQ(name, id); toast('Requeued', 'success'); switchTab($('.tab.active'), 'dlq', name); }
+  catch (e) { toast(e.message, 'error'); }
+};
+window.saveWebhook = async function(name) {
+  try { const url = $('#wh-url').value.trim(); if (!url) { toast('URL is required', 'error'); return; }
+    const cfg = { url, autoAck: $('#wh-ack').value === 'true' };
+    const s = $('#wh-secret').value.trim(); if (s) cfg.secret = s;
+    const h = $('#wh-headers').value.trim(); if (h) cfg.headers = JSON.parse(h);
+    await api.setWebhook(name, cfg); toast('Webhook saved', 'success'); switchTab($('.tab.active'), 'webhook', name);
+  } catch (e) { toast(e.message, 'error'); }
+};
+window.rmWebhook = async function(name) {
+  try { await api.removeWebhook(name); toast('Webhook removed', 'success'); switchTab($('.tab.active'), 'webhook', name); }
+  catch (e) { toast(e.message, 'error'); }
+};
+
+// ── Topics ──
+function renderTopicList(app) {
+  const mid = state.mountId;
+  app.innerHTML = `<div class="view"><div class="page-head"><h2>Topics</h2></div>
+    <div class="form-row"><input id="ct-name" placeholder="topic name" onkeydown="if(event.key==='Enter')createT()">
+      <button class="btn btn-primary" onclick="createT()">Create Topic</button></div>
+    <div class="table-wrap"><table><thead><tr><th>Topic</th><th></th></tr></thead>
+    <tbody id="t-list"><tr><td colspan="2" class="empty-row"><div class="spinner"></div></td></tr></tbody></table></div></div>`;
+  loadTopics(mid);
+}
+async function loadTopics(mid) {
+  try { const d = await api.listTopics(); if (state.mountId !== mid) return;
+    const tbody = $('#t-list'); const topics = (d && d.topics) || [];
+    if (!topics.length) { tbody.innerHTML = '<tr><td colspan="2" class="empty-row">No topics yet</td></tr>'; return; }
+    tbody.innerHTML = topics.map(t => `<tr class="clickable" onclick="location.hash='topics/${encodeURIComponent(t)}'">
+      <td><strong style="color:var(--heading)">${esc(t)}</strong></td>
+      <td><button class="btn btn-sm btn-danger" onclick="event.stopPropagation();delT('${esc(t)}')">Delete</button></td>
+    </tr>`).join('');
+  } catch (e) { if (e.message !== 'Unauthorized') toast(e.message, 'error'); }
+}
+window.createT = async function() { const name = $('#ct-name').value.trim(); if (!name) return;
+  try { await api.createTopic(name); $('#ct-name').value = ''; toast('Topic created', 'success'); loadTopics(state.mountId); }
+  catch (e) { toast(e.message, 'error'); } };
+window.delT = function(name) {
+  showModal('Delete Topic', `<p style="color:var(--text)">Delete topic <strong style="color:var(--heading)">${esc(name)}</strong>?</p>`, async () => {
+    try { await api.deleteTopic(name); toast('Deleted', 'success'); loadTopics(state.mountId); } catch (e) { toast(e.message, 'error'); }
+  }); };
+
+function renderTopicDetail(app, name) {
+  const mid = state.mountId;
+  app.innerHTML = `<div class="view">
+    <div class="page-head"><a class="back" href="#topics">&larr; Topics</a><h2>${esc(name)}</h2></div>
+    <h3 style="font-size:12px;margin-bottom:0.75rem;color:var(--text2);text-transform:uppercase;letter-spacing:0.5px">Subscriptions</h3>
+    <div id="td-subs">${loading()}</div>
+    <h3 style="font-size:12px;margin:1.5rem 0 0.75rem;color:var(--text2);text-transform:uppercase;letter-spacing:0.5px">Add Subscription</h3>
+    <div class="form-grid">
+      <div><label>Name</label><input id="sub-name" placeholder="my-sub"></div>
+      <div><label>Type</label><select id="sub-type" onchange="toggleSubType()"><option value="queue">Queue</option><option value="webhook">Webhook</option></select></div>
+      <div id="sub-q-wrap"><label>Queue</label><input id="sub-queue" placeholder="queue name"></div>
+      <div id="sub-url-wrap" style="display:none"><label>URL</label><input id="sub-url" placeholder="https://..."></div>
+      <div><label>Filter (JSON)</label><input id="sub-filter" placeholder='{"type":"order"}'></div>
+    </div>
+    <button class="btn btn-primary" onclick="addSubFn('${esc(name)}')">Add Subscription</button>
+    <h3 style="font-size:12px;margin:1.75rem 0 0.75rem;color:var(--text2);text-transform:uppercase;letter-spacing:0.5px">Publish to Topic</h3>
+    <div class="form-grid">
+      <div style="grid-column:1/-1"><label>Data (JSON)</label><textarea id="tp-data" placeholder='{"key":"value"}'></textarea></div>
+      <div><label>Priority</label><input id="tp-prio" type="number" value="0"></div>
+      <div><label>Delay (ms)</label><input id="tp-delay" type="number" value="0"></div>
+    </div>
+    <button class="btn btn-primary" onclick="pubTopicFn('${esc(name)}')">Publish</button>
+    <div id="tp-result" style="margin-top:0.75rem"></div></div>`;
+  loadSubs(name, mid);
+}
+window.toggleSubType = function() { const type = $('#sub-type').value;
+  $('#sub-q-wrap').style.display = type === 'queue' ? '' : 'none';
+  $('#sub-url-wrap').style.display = type === 'webhook' ? '' : 'none'; };
+async function loadSubs(name, mid) {
+  try { const d = await api.listSubs(name); if (state.mountId !== mid) return;
+    const el = $('#td-subs'); const subs = (d && d.subscriptions) || [];
+    if (!subs.length) { el.innerHTML = '<p class="empty-row">No subscriptions</p>'; return; }
+    el.innerHTML = '<div class="table-wrap"><table><thead><tr><th>Name</th><th>Type</th><th>Target</th><th>Filter</th><th></th></tr></thead><tbody>' +
+      subs.map(s => `<tr>
+        <td style="color:var(--heading)">${esc(s.name)}</td>
+        <td><span class="badge b-${s.type || 'queue'}">${s.type || 'queue'}</span></td>
+        <td class="mono">${esc(s.queue || s.url || '\u2014')}</td>
+        <td class="mono">${s.filter ? esc(JSON.stringify(s.filter)) : '\u2014'}</td>
+        <td><button class="btn btn-sm btn-danger" onclick="rmSub('${esc(name)}','${esc(s.name)}')">Remove</button></td>
+      </tr>`).join('') + '</tbody></table></div>';
+  } catch (e) { toast(e.message, 'error'); }
+}
+window.addSubFn = async function(topic) { const body = { name: $('#sub-name').value.trim(), type: $('#sub-type').value };
+  if (!body.name) { toast('Name required', 'error'); return; }
+  if (body.type === 'queue') body.queue = $('#sub-queue').value.trim(); else body.url = $('#sub-url').value.trim();
+  const f = $('#sub-filter').value.trim(); if (f) body.filter = JSON.parse(f);
+  try { await api.addSub(topic, body); toast('Added', 'success'); loadSubs(topic, state.mountId); }
+  catch (e) { toast(e.message, 'error'); } };
+window.rmSub = async function(topic, sub) {
+  try { await api.removeSub(topic, sub); toast('Removed', 'success'); loadSubs(topic, state.mountId); }
+  catch (e) { toast(e.message, 'error'); } };
+window.pubTopicFn = async function(topic) {
+  try { const data = JSON.parse($('#tp-data').value.trim()); const opts = {};
+    const p = +$('#tp-prio').value; if (p) opts.priority = p;
+    const d = +$('#tp-delay').value; if (d) opts.delay = d;
+    const res = await api.publishTopic(topic, data, opts); toast('Published', 'success');
+    $('#tp-result').innerHTML = `<div class="json-full">${esc(JSON.stringify(res, null, 2))}</div>`;
+  } catch (e) { toast(e.message, 'error'); } };
+
+// ── Deliveries ──
+function renderDeliveries(app) {
+  app.innerHTML = `<div class="view"><div class="page-head"><h2>Webhook Deliveries</h2></div>
+    <div class="form-row">
+      <select id="dl-status" onchange="refreshDel()"><option value="">All Statuses</option><option value="pending">Pending</option><option value="completed">Completed</option><option value="failed">Failed</option></select>
+      <input id="dl-queue" placeholder="queue filter" oninput="refreshDel()">
+      <input id="dl-topic" placeholder="topic filter" oninput="refreshDel()">
+      <button class="btn btn-sm" onclick="refreshDel()">Refresh</button></div>
+    <div class="table-wrap" id="dl-table">${loading()}</div></div>`;
+  refreshDel();
+}
+window.refreshDel = async function() { const el = $('#dl-table'); if (!el) return;
+  try { const q = {};
+    const s = $('#dl-status')?.value; if (s) q.status = s;
+    const qn = $('#dl-queue')?.value?.trim(); if (qn) q.queue = qn;
+    const tn = $('#dl-topic')?.value?.trim(); if (tn) q.topic = tn;
+    const data = await api.listDeliveries(q); const deliveries = (data && data.deliveries) || [];
+    if (!deliveries.length) { el.innerHTML = '<p class="empty-row">No deliveries found</p>'; return; }
+    el.innerHTML = '<table><thead><tr><th>ID</th><th>URL</th><th>Source</th><th>Status</th><th>Attempt</th><th>Created</th><th></th></tr></thead><tbody>' +
+      deliveries.map(d => `<tr>
+        <td class="mono">${esc(d.id?.slice(0,13))}\u2026</td>
+        <td class="mono truncate">${esc(d.targetUrl)}</td>
+        <td class="mono">${esc(d.sourceQueue || d.sourceTopic || '\u2014')}</td>
+        <td><span class="badge b-${d.status}">${d.status}</span></td>
+        <td>${d.attempt ?? 0}</td>
+        <td class="mono">${fmtTime(d.createdAt)}</td>
+        <td>${d.status === 'failed' ? `<button class="btn btn-sm" onclick="retryDel('${d.id}')">Retry</button>` : ''}</td>
+      </tr>`).join('') + '</tbody></table>';
+  } catch (e) { if (e.message !== 'Unauthorized') toast(e.message, 'error'); } };
+window.retryDel = async function(id) {
+  try { await api.retryDelivery(id); toast('Retrying', 'success'); refreshDel(); }
+  catch (e) { toast(e.message, 'error'); } };
+
+// ── Init ──
+const stored = localStorage.getItem('lmq_auth');
+if (stored) try { state.auth = JSON.parse(stored); } catch {}
+updateAuthBtn();
+document.addEventListener('visibilitychange', () => { state.tabVisible = !document.hidden; });
+window.addEventListener('hashchange', route);
+route();
+</script>
 </body>
 </html>

@@ -1,0 +1,1439 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "LightMQ",
+    "description": "Lightweight REST-based message queue. Any HTTP client can publish and consume messages — no special client libraries needed.\n\n## Architecture\n\nLightMQ is a stateless Express.js server. Messages are stored in a **cache layer** and optionally persisted to a **database driver**.\n\n### Cache backends\n\n| `CACHE` env | Backend | Notes |\n|---|---|---|\n| *(empty)* | **In-memory** | Fastest. Data lost on restart unless `SNAPSHOT_PATH` is set. |\n| `redis` | **Redis** (via ioredis) | Shared state across instances. Configure with `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`. |\n\nWhen using in-memory mode, set `SNAPSHOT_PATH` to a file path (e.g. `./lightmq.snapshot`) to enable periodic JSON snapshots. The snapshot is loaded on startup and written on every mutation (atomic write via rename).\n\n### Database drivers (persistence)\n\n| `DRIVER` env | Backend | Notes |\n|---|---|---|\n| *(empty)* | None | Cache-only, no durable persistence. |\n| `postgresql` | **PostgreSQL** | Configure with `PG_HOST`, `PG_PORT`, `PG_USER`, `PG_PASSWORD`, `PG_DATABASE`. |\n| `sqlite` | **SQLite** (via better-sqlite3) | Configure with `SQLITE_PATH` (default: `lightmq.db`). WAL mode enabled. |\n\n### Authentication\n\nSet `API_KEY` and `API_SECRET` environment variables to enable HTTP Basic Auth. When both are empty, authentication is disabled.\n\nCredentials: `API_KEY` as username, `API_SECRET` as password.\n\n```\nAuthorization: Basic base64(API_KEY:API_SECRET)\n```\n\nThe `/docs` endpoint is always public (no auth required).\n\n### Message lifecycle\n\n```\npublish ──→ pending ──→ acquired ──→ completed (ACK)\n              ↑            │\n              │          NACK / timeout\n              │            │\n              ↑            ↓\n              └── retryCount ≤ maxRetries\n                           │\n                           ↓ retryCount > maxRetries\n                      dead-lettered (DLQ)\n                           │\n                        requeue\n                           │\n                           ↓\n                        pending\n```\n\n### Topics & Fan-Out\n\nTopics provide publish/subscribe fan-out. A topic has named **subscriptions**, each routing messages to a target queue or webhook URL. When a message is published to a topic, it is delivered to all subscriptions whose optional **filter** matches the message data.\n\nSubscription types:\n- **queue** — delivers a copy of the message into the target queue via `addJob`.\n- **webhook** — enqueues an HTTP POST delivery to the target URL.\n\n### Webhooks\n\nWebhooks provide push-based HTTP delivery. They can be attached at two levels:\n\n1. **Queue webhook** — fires on every new message published to the queue.\n2. **Topic webhook subscription** — fires when a topic publish matches the subscription's filter.\n\nDeliveries are processed by a background worker using an internal queue (`__lightmq_webhooks`). Failed deliveries are retried with exponential backoff up to `WEBHOOK_MAX_ATTEMPTS` times.\n\nWhen a webhook has `autoAck: true` and the HTTP delivery succeeds (2xx), the source job is automatically marked as completed.\n\nWebhook payloads include HMAC-SHA256 signatures when a `secret` is configured.\n\n### Long-polling\n\nBoth single and batch consume endpoints support the `wait` query parameter. When provided, the server holds the HTTP connection open until a message becomes available or the timeout expires. This eliminates empty polling overhead.\n\nThe maximum wait time is capped by `LONG_POLL_MAX_WAIT` (default 30s). If the client disconnects early, the server detects the abort and cleans up.\n\n### Background processes\n\nA **visibility timeout sweep** runs every `VISIBILITY_CHECK_INTERVAL` ms (default 10s). It finds `acquired` jobs that have exceeded their `visibilityDeadline` and treats them as NACKs — returning them to `pending` or moving them to the DLQ if retries are exhausted.\n\nA **webhook worker** polls the internal `__lightmq_webhooks` queue and delivers webhooks in parallel (configurable concurrency).\n\nA **delivery log sweep** cleans up webhook delivery logs older than `WEBHOOK_LOG_TTL`.\n\n## Environment variables\n\n| Variable | Default | Description |\n|---|---|---|\n| `PORT` | `9834` | Server listen port |\n| `CORS` | `*` | Comma-separated allowed origins |\n| `FRONTEND` | `true` | Serve static dashboard at `/` |\n| `CACHE` | *(empty)* | Cache backend: empty = in-memory, `redis` = Redis |\n| `SNAPSHOT_PATH` | *(empty)* | File path for in-memory JSON snapshots (disabled if empty) |\n| `REDIS_HOST` | `127.0.0.1` | Redis host (only when `CACHE=redis`) |\n| `REDIS_PORT` | `6379` | Redis port |\n| `REDIS_PASSWORD` | *(empty)* | Redis password |\n| `DRIVER` | *(empty)* | DB driver: empty = none, `postgresql`, `sqlite` |\n| `PG_HOST` | `127.0.0.1` | PostgreSQL host |\n| `PG_PORT` | `5432` | PostgreSQL port |\n| `PG_USER` | `postgres` | PostgreSQL user |\n| `PG_PASSWORD` | *(empty)* | PostgreSQL password |\n| `PG_DATABASE` | `lightmq` | PostgreSQL database name |\n| `SQLITE_PATH` | `lightmq.db` | SQLite file path |\n| `API_KEY` | *(empty)* | Basic Auth username (auth disabled if empty) |\n| `API_SECRET` | *(empty)* | Basic Auth password (auth disabled if empty) |\n| `DELETE_ON_FINISH` | `false` | Delete jobs from cache after ACK |\n| `DEFAULT_VISIBILITY_TIMEOUT` | `30000` | Default visibility timeout (ms) for new queues |\n| `DEFAULT_MAX_RETRIES` | `3` | Default max retries before DLQ for new queues |\n| `VISIBILITY_CHECK_INTERVAL` | `10000` | Interval (ms) between background timeout sweeps |\n| `LONG_POLL_MAX_WAIT` | `30000` | Maximum allowed long-poll wait time (ms) |\n| `MAX_BATCH_SIZE` | `1000` | Maximum number of messages in a batch publish |\n| `COMPRESS_THRESHOLD` | `1024` | Payload compression threshold in bytes |\n| `WEBHOOK_MAX_ATTEMPTS` | `5` | Maximum webhook delivery attempts before giving up |\n| `WEBHOOK_MAX_RETRY_DELAY` | `300000` | Maximum backoff delay between webhook retries (ms) |\n| `WEBHOOK_TIMEOUT` | `10000` | HTTP request timeout for webhook deliveries (ms) |\n| `WEBHOOK_CONCURRENCY` | `5` | Number of parallel webhook deliveries |\n| `WEBHOOK_POLL_INTERVAL` | `1000` | Webhook worker poll interval (ms) |\n| `WEBHOOK_LOG_TTL` | `86400000` | Delivery log retention period (ms, default 24h) |",
+    "version": "1.0.0",
+    "contact": {
+      "name": "GitHub",
+      "url": "https://github.com/taha-kanar/LightMQ"
+    },
+    "license": { "name": "ISC" }
+  },
+  "servers": [
+    { "url": "/", "description": "Current server" }
+  ],
+  "security": [
+    {},
+    { "basicAuth": [] }
+  ],
+  "tags": [
+    { "name": "Queues", "description": "Create, list, delete, pause/resume, and configure queues." },
+    { "name": "Messages", "description": "Publish and consume messages. Supports priority, TTL, delay, and long-polling." },
+    { "name": "Acknowledgment", "description": "ACK to complete a message, NACK to retry or dead-letter it." },
+    { "name": "Dead Letter Queue", "description": "Inspect and requeue messages that exceeded their retry limit." },
+    { "name": "Batch", "description": "Publish or consume multiple messages in a single request." },
+    { "name": "Topics", "description": "Pub/sub fan-out. Publish once, deliver to many queues and/or webhooks via subscriptions." },
+    { "name": "Webhooks", "description": "Push-based HTTP delivery. Attach webhooks to queues or topic subscriptions. Inspect and retry deliveries." }
+  ],
+  "paths": {
+    "/queues": {
+      "post": {
+        "tags": ["Queues"],
+        "summary": "Create a queue",
+        "operationId": "createQueue",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/CreateQueueRequest" },
+              "examples": {
+                "minimal": {
+                  "summary": "Simple queue",
+                  "value": { "name": "emails" }
+                },
+                "configured": {
+                  "summary": "With all options",
+                  "value": { "name": "tasks", "defaultTTL": 60000, "maxRetries": 5, "visibilityTimeout": 45000 }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Queue created",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/QueueMetadata" } } }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "409": {
+            "description": "Queue already exists",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" }, "example": { "error": "Queue already exists" } } }
+          }
+        }
+      },
+      "get": {
+        "tags": ["Queues"],
+        "summary": "List all queues",
+        "description": "Returns the names of all user-created queues. Internal queues (prefixed with `__lightmq_`) are excluded from the listing.",
+        "operationId": "listQueues",
+        "responses": {
+          "200": {
+            "description": "Array of queue names",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "queues": { "type": "array", "items": { "type": "string" }, "example": ["emails", "tasks", "notifications"] }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" }
+        }
+      }
+    },
+    "/queues/{name}": {
+      "delete": {
+        "tags": ["Queues"],
+        "summary": "Delete a queue",
+        "description": "Deletes the queue and **all** associated data: pending jobs, acquired jobs, DLQ messages, and webhook configuration.",
+        "operationId": "deleteQueue",
+        "parameters": [
+          { "$ref": "#/components/parameters/QueueName" }
+        ],
+        "responses": {
+          "200": {
+            "description": "Queue deleted",
+            "content": { "application/json": { "schema": { "type": "object", "properties": { "message": { "type": "string" } } }, "example": { "message": "Queue 'emails' deleted" } } }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
+    "/queues/{name}/stats": {
+      "get": {
+        "tags": ["Queues"],
+        "summary": "Get queue statistics",
+        "description": "Returns real-time counters for the queue: pending (ready), delayed (not yet available), acquired (being processed), completed, dead-lettered, and total.",
+        "operationId": "queueStats",
+        "parameters": [
+          { "$ref": "#/components/parameters/QueueName" }
+        ],
+        "responses": {
+          "200": {
+            "description": "Queue statistics",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/QueueStats" },
+                "example": { "pending": 12, "delayed": 3, "acquired": 2, "completed": 150, "dlq": 1, "total": 168 }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
+    "/queues/{name}/pause": {
+      "post": {
+        "tags": ["Queues"],
+        "summary": "Pause a queue",
+        "description": "Pauses the queue. While paused, `acquireJob` and `acquireJobs` return empty results. Publishing is still allowed — messages accumulate until the queue is resumed.",
+        "operationId": "pauseQueue",
+        "parameters": [
+          { "$ref": "#/components/parameters/QueueName" }
+        ],
+        "responses": {
+          "200": {
+            "description": "Queue paused",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/QueueMetadata" } } }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
+    "/queues/{name}/resume": {
+      "post": {
+        "tags": ["Queues"],
+        "summary": "Resume a queue",
+        "description": "Resumes a paused queue, allowing consumers to acquire messages again.",
+        "operationId": "resumeQueue",
+        "parameters": [
+          { "$ref": "#/components/parameters/QueueName" }
+        ],
+        "responses": {
+          "200": {
+            "description": "Queue resumed",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/QueueMetadata" } } }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
+    "/queues/{name}/rate-limit": {
+      "post": {
+        "tags": ["Queues"],
+        "summary": "Set queue rate limit",
+        "description": "Configures a token-bucket rate limiter for message consumption. Set `rate` to `0` or `null` to remove the limit.",
+        "operationId": "setRateLimit",
+        "parameters": [
+          { "$ref": "#/components/parameters/QueueName" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["rate"],
+                "properties": {
+                  "rate": {
+                    "type": "number",
+                    "nullable": true,
+                    "description": "Maximum messages consumed per second. `0` or `null` removes the limit.",
+                    "example": 10
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Rate limit updated",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/QueueMetadata" } } }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
+    "/queues/{name}/webhook": {
+      "put": {
+        "tags": ["Webhooks"],
+        "summary": "Set queue webhook",
+        "description": "Attaches a webhook to the queue. Every message published to this queue will trigger an HTTP POST to the configured URL.\n\nThe webhook payload includes the message data, queue name, message ID, and a timestamp. If a `secret` is provided, the request includes an `X-LightMQ-Signature` header with an HMAC-SHA256 signature.\n\nIf `autoAck` is `true` and the webhook receives a 2xx response, the source message is automatically marked as completed (consumers won't see it).",
+        "operationId": "setQueueWebhook",
+        "parameters": [
+          { "$ref": "#/components/parameters/QueueName" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/WebhookConfig" },
+              "examples": {
+                "simple": {
+                  "summary": "Basic webhook",
+                  "value": { "url": "https://example.com/webhook" }
+                },
+                "signed": {
+                  "summary": "With HMAC signature",
+                  "value": { "url": "https://example.com/webhook", "secret": "whsec_abc123" }
+                },
+                "full": {
+                  "summary": "All options",
+                  "value": { "url": "https://example.com/webhook", "secret": "whsec_abc123", "autoAck": true, "headers": { "X-Api-Key": "my-key" } }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Webhook configured",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/WebhookConfigResponse" },
+                "example": { "url": "https://example.com/webhook", "secret": "(set)", "autoAck": true, "headers": { "X-Api-Key": "my-key" }, "createdAt": "2026-03-17T10:00:00.000Z" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      },
+      "get": {
+        "tags": ["Webhooks"],
+        "summary": "Get queue webhook",
+        "description": "Returns the webhook configuration for the queue. The `secret` field is masked as `\"(set)\"` when configured, or `null` when not set.",
+        "operationId": "getQueueWebhook",
+        "parameters": [
+          { "$ref": "#/components/parameters/QueueName" }
+        ],
+        "responses": {
+          "200": {
+            "description": "Webhook configuration",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/WebhookConfigResponse" }
+              }
+            }
+          },
+          "204": { "description": "No webhook configured on this queue" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      },
+      "delete": {
+        "tags": ["Webhooks"],
+        "summary": "Remove queue webhook",
+        "description": "Removes the webhook from the queue. New messages will no longer trigger HTTP deliveries. In-flight deliveries are not cancelled.",
+        "operationId": "removeQueueWebhook",
+        "parameters": [
+          { "$ref": "#/components/parameters/QueueName" }
+        ],
+        "responses": {
+          "200": {
+            "description": "Webhook removed",
+            "content": { "application/json": { "schema": { "type": "object", "properties": { "message": { "type": "string" } } }, "example": { "message": "Webhook removed from queue 'orders'" } } }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
+    "/queues/{name}/messages": {
+      "post": {
+        "tags": ["Messages"],
+        "summary": "Publish a message",
+        "description": "Two body formats are supported:\n\n**Simple** — entire body becomes the payload (backward compatible):\n```json\n{\"email\": \"user@example.com\", \"subject\": \"Hello\"}\n```\n\n**Structured** — wrap payload in `data` and add options at the top level:\n```json\n{\"data\": {\"email\": \"user@example.com\"}, \"priority\": 5, \"ttl\": 60000, \"delay\": 10000}\n```\n\nThe server detects the format by checking whether `body.data` exists.\n\nIf the queue has a webhook configured, publishing a message also enqueues an asynchronous webhook delivery.",
+        "operationId": "publishMessage",
+        "parameters": [
+          { "$ref": "#/components/parameters/QueueName" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/PublishRequest" },
+              "examples": {
+                "simple": {
+                  "summary": "Plain payload (backward compatible)",
+                  "value": { "email": "user@example.com", "subject": "Hello" }
+                },
+                "priority": {
+                  "summary": "High priority message",
+                  "value": { "data": { "email": "user@example.com" }, "priority": 10 }
+                },
+                "delayed": {
+                  "summary": "Delayed by 30 seconds",
+                  "value": { "data": { "task": "send-reminder" }, "delay": 30000 }
+                },
+                "ttl": {
+                  "summary": "Expires in 5 minutes",
+                  "value": { "data": { "otp": "123456" }, "ttl": 300000 }
+                },
+                "full": {
+                  "summary": "All options combined",
+                  "value": { "data": { "report": "daily" }, "priority": 5, "ttl": 60000, "delay": 5000 }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Message published",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Job" } } }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      },
+      "get": {
+        "tags": ["Messages"],
+        "summary": "Consume next message",
+        "description": "Returns the highest-priority pending message and sets its status to `acquired`. The consumer must then ACK or NACK the message within the visibility timeout.\n\n**Long-polling:** Pass `?wait=10000` to hold the connection open for up to 10 seconds until a message arrives. If no message is available when the timeout expires, a `204` is returned. The max wait is capped by `LONG_POLL_MAX_WAIT` (default 30s).\n\n**Priority order:** Messages are sorted by `priority` descending, then `createdAt` ascending (FIFO within same priority).",
+        "operationId": "consumeMessage",
+        "parameters": [
+          { "$ref": "#/components/parameters/QueueName" },
+          {
+            "name": "visibilityTimeout",
+            "in": "query",
+            "description": "Override the queue's default visibility timeout (ms). The acquired message will auto-NACK if not acknowledged within this time.",
+            "schema": { "type": "integer", "minimum": 1000, "example": 30000 }
+          },
+          {
+            "name": "wait",
+            "in": "query",
+            "description": "Long-poll timeout (ms). Server holds connection until a message arrives or timeout expires. `0` = immediate return (default).",
+            "schema": { "type": "integer", "minimum": 0, "maximum": 30000, "example": 10000 }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Message acquired — remember to ACK or NACK it",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Job" } } }
+          },
+          "204": { "description": "No pending messages available" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
+    "/queues/{name}/messages/batch": {
+      "post": {
+        "tags": ["Batch"],
+        "summary": "Batch publish messages",
+        "description": "Publish multiple messages to the same queue in a single request. Each message can have its own `priority`, `ttl`, and `delay`. Maximum batch size is controlled by `MAX_BATCH_SIZE` (default 1000).\n\nIf the queue has a webhook configured, each message in the batch triggers a separate webhook delivery.",
+        "operationId": "batchPublish",
+        "parameters": [
+          { "$ref": "#/components/parameters/QueueName" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/BatchPublishRequest" },
+              "examples": {
+                "simple": {
+                  "summary": "Three simple messages",
+                  "value": { "messages": [{ "data": "task-1" }, { "data": "task-2" }, { "data": "task-3" }] }
+                },
+                "mixed": {
+                  "summary": "Mixed options per message",
+                  "value": {
+                    "messages": [
+                      { "data": { "id": 1, "urgent": true }, "priority": 10 },
+                      { "data": { "id": 2 }, "delay": 5000 },
+                      { "data": { "id": 3 }, "ttl": 60000 }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "All messages published",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "jobs": { "type": "array", "items": { "$ref": "#/components/schemas/Job" } }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      },
+      "get": {
+        "tags": ["Batch"],
+        "summary": "Batch consume messages",
+        "description": "Acquire up to `count` messages at once, sorted by priority. Supports long-polling via `wait`.",
+        "operationId": "batchConsume",
+        "parameters": [
+          { "$ref": "#/components/parameters/QueueName" },
+          {
+            "name": "count",
+            "in": "query",
+            "description": "Maximum number of messages to acquire",
+            "schema": { "type": "integer", "default": 10, "minimum": 1, "example": 5 }
+          },
+          {
+            "name": "visibilityTimeout",
+            "in": "query",
+            "description": "Override visibility timeout for all acquired messages (ms)",
+            "schema": { "type": "integer", "minimum": 1000, "example": 30000 }
+          },
+          {
+            "name": "wait",
+            "in": "query",
+            "description": "Long-poll timeout (ms). Waits until at least one message is available or `count` messages are collected.",
+            "schema": { "type": "integer", "minimum": 0, "maximum": 30000, "example": 10000 }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Messages acquired",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "jobs": { "type": "array", "items": { "$ref": "#/components/schemas/Job" } }
+                  }
+                }
+              }
+            }
+          },
+          "204": { "description": "No pending messages available" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
+    "/queues/{name}/messages/peek": {
+      "get": {
+        "tags": ["Messages"],
+        "summary": "Peek at messages",
+        "description": "Returns pending messages without acquiring them. The messages remain in `pending` status and are still available for consumption. Useful for inspecting the queue without side effects.\n\nMessages are returned in priority order (highest first, FIFO within same priority).",
+        "operationId": "peekMessages",
+        "parameters": [
+          { "$ref": "#/components/parameters/QueueName" },
+          {
+            "name": "count",
+            "in": "query",
+            "description": "Number of messages to peek at",
+            "schema": { "type": "integer", "default": 1, "minimum": 1, "example": 5 }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Peeked messages. Returns a single job object when `count=1`, or `{ jobs: [...] }` when `count > 1`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    { "$ref": "#/components/schemas/Job" },
+                    { "type": "object", "properties": { "jobs": { "type": "array", "items": { "$ref": "#/components/schemas/Job" } } } }
+                  ]
+                }
+              }
+            }
+          },
+          "204": { "description": "No pending messages available" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
+    "/queues/{name}/messages/{id}/ack": {
+      "post": {
+        "tags": ["Acknowledgment"],
+        "summary": "Acknowledge a message",
+        "description": "Marks the message as `completed` and sets `finishedAt`. If `DELETE_ON_FINISH=true`, the message is permanently removed from storage.\n\nOnly messages in `acquired` status can be acknowledged.",
+        "operationId": "acknowledgeMessage",
+        "parameters": [
+          { "$ref": "#/components/parameters/QueueName" },
+          { "$ref": "#/components/parameters/JobId" }
+        ],
+        "responses": {
+          "200": {
+            "description": "Message acknowledged",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Job" } } }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": {
+            "description": "Job is not in `acquired` state (already completed, pending, or dead-lettered)",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" }, "example": { "error": "Job is not in acquired state" } } }
+          }
+        }
+      }
+    },
+    "/queues/{name}/messages/{id}/nack": {
+      "post": {
+        "tags": ["Acknowledgment"],
+        "summary": "Negative acknowledge a message",
+        "description": "Increments `retryCount` and returns the message to `pending` so another consumer can pick it up.\n\nIf `retryCount` exceeds the queue's `maxRetries`, the message is moved to the **Dead Letter Queue** with status `dead-lettered` instead of being returned to pending.\n\nOnly messages in `acquired` status can be NACKed.",
+        "operationId": "negativeAcknowledge",
+        "parameters": [
+          { "$ref": "#/components/parameters/QueueName" },
+          { "$ref": "#/components/parameters/JobId" }
+        ],
+        "responses": {
+          "200": {
+            "description": "Message returned to pending or moved to DLQ. Check the `status` field.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Job" } } }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": {
+            "description": "Job is not in `acquired` state",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" }, "example": { "error": "Job is not in acquired state" } } }
+          }
+        }
+      }
+    },
+    "/queues/{name}/dlq/messages": {
+      "get": {
+        "tags": ["Dead Letter Queue"],
+        "summary": "List DLQ messages",
+        "description": "Returns messages that failed processing and exceeded their queue's `maxRetries`. These messages have status `dead-lettered` and will not be consumed again unless explicitly requeued.",
+        "operationId": "listDLQMessages",
+        "parameters": [
+          { "$ref": "#/components/parameters/QueueName" },
+          {
+            "name": "count",
+            "in": "query",
+            "description": "Maximum number of DLQ messages to return",
+            "schema": { "type": "integer", "default": 10, "minimum": 1, "example": 20 }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "DLQ message list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "messages": { "type": "array", "items": { "$ref": "#/components/schemas/Job" } }
+                  }
+                },
+                "example": {
+                  "messages": [
+                    {
+                      "id": "019cf766-e3a1-73c5-a213-3366b318c5b4",
+                      "queueName": "emails",
+                      "status": "dead-lettered",
+                      "retryCount": 4,
+                      "data": { "to": "user@example.com" }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" }
+        }
+      }
+    },
+    "/queues/{name}/dlq/messages/{id}/requeue": {
+      "post": {
+        "tags": ["Dead Letter Queue"],
+        "summary": "Requeue a DLQ message",
+        "description": "Moves the message back to the main queue with `status` reset to `pending` and `retryCount` reset to `0`. The message will be available for consumption again immediately.",
+        "operationId": "requeueDLQMessage",
+        "parameters": [
+          { "$ref": "#/components/parameters/QueueName" },
+          { "$ref": "#/components/parameters/JobId" }
+        ],
+        "responses": {
+          "200": {
+            "description": "Message requeued successfully",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Job" } } }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": {
+            "description": "DLQ message not found",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" }, "example": { "error": "DLQ message not found" } } }
+          }
+        }
+      }
+    },
+    "/topics": {
+      "post": {
+        "tags": ["Topics"],
+        "summary": "Create a topic",
+        "operationId": "createTopic",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["name"],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "pattern": "^[a-zA-Z0-9_\\-\\.]{1,255}$",
+                    "description": "Unique topic name.",
+                    "example": "order-events"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Topic created",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/TopicMetadata" },
+                "example": { "name": "order-events", "createdAt": "2026-03-17T10:00:00.000Z", "subscriptions": {} }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "409": {
+            "description": "Topic already exists",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" }, "example": { "error": "Topic already exists" } } }
+          }
+        }
+      },
+      "get": {
+        "tags": ["Topics"],
+        "summary": "List all topics",
+        "operationId": "listTopics",
+        "responses": {
+          "200": {
+            "description": "Array of topic names",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "topics": { "type": "array", "items": { "type": "string" }, "example": ["order-events", "user-events"] }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" }
+        }
+      }
+    },
+    "/topics/{name}": {
+      "delete": {
+        "tags": ["Topics"],
+        "summary": "Delete a topic",
+        "description": "Deletes the topic and all its subscriptions. Target queues and their messages are **not** affected.",
+        "operationId": "deleteTopic",
+        "parameters": [
+          { "$ref": "#/components/parameters/TopicName" }
+        ],
+        "responses": {
+          "200": {
+            "description": "Topic deleted",
+            "content": { "application/json": { "schema": { "type": "object", "properties": { "message": { "type": "string" } } }, "example": { "message": "Topic 'order-events' deleted" } } }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": {
+            "description": "Topic not found",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" }, "example": { "error": "Topic not found" } } }
+          }
+        }
+      }
+    },
+    "/topics/{name}/subscriptions": {
+      "post": {
+        "tags": ["Topics"],
+        "summary": "Add subscription",
+        "description": "Creates a named subscription on the topic. Messages published to the topic are routed to subscriptions whose optional `filter` matches the message data.\n\n**Subscription types:**\n- `queue` — delivers messages into the specified queue via `addJob`.\n- `webhook` — enqueues an HTTP POST to the specified URL.\n\nThe type is auto-detected if omitted: providing `url` implies `webhook`, providing `queue` implies `queue`.\n\n**Filter:** A JSON object where every key-value pair must exactly match the published message data (AND logic). An empty or null filter matches everything.",
+        "operationId": "addSubscription",
+        "parameters": [
+          { "$ref": "#/components/parameters/TopicName" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/AddSubscriptionRequest" },
+              "examples": {
+                "queue": {
+                  "summary": "Queue subscription",
+                  "value": { "name": "orders-sub", "queue": "order-processing" }
+                },
+                "queueFiltered": {
+                  "summary": "Queue with filter",
+                  "value": { "name": "urgent-sub", "queue": "urgent-orders", "filter": { "priority": "high" } }
+                },
+                "webhook": {
+                  "summary": "Webhook subscription",
+                  "value": { "name": "slack-hook", "type": "webhook", "url": "https://hooks.slack.com/services/...", "secret": "whsec_123" }
+                },
+                "webhookAutoDetect": {
+                  "summary": "Webhook (auto-detected from url)",
+                  "value": { "name": "notify", "url": "https://example.com/notify" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Subscription created",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Subscription" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": {
+            "description": "Topic or target queue not found",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "409": {
+            "description": "Subscription already exists",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" }, "example": { "error": "Subscription already exists" } } }
+          }
+        }
+      },
+      "get": {
+        "tags": ["Topics"],
+        "summary": "List subscriptions",
+        "operationId": "listSubscriptions",
+        "parameters": [
+          { "$ref": "#/components/parameters/TopicName" }
+        ],
+        "responses": {
+          "200": {
+            "description": "Subscription list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "subscriptions": { "type": "array", "items": { "$ref": "#/components/schemas/Subscription" } }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": {
+            "description": "Topic not found",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/topics/{name}/subscriptions/{sub}": {
+      "delete": {
+        "tags": ["Topics"],
+        "summary": "Remove subscription",
+        "operationId": "removeSubscription",
+        "parameters": [
+          { "$ref": "#/components/parameters/TopicName" },
+          {
+            "name": "sub",
+            "in": "path",
+            "required": true,
+            "description": "Subscription name",
+            "schema": { "type": "string", "example": "orders-sub" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Subscription removed",
+            "content": { "application/json": { "schema": { "type": "object", "properties": { "message": { "type": "string" } } }, "example": { "message": "Subscription 'orders-sub' removed" } } }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": {
+            "description": "Topic or subscription not found",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/topics/{name}/messages": {
+      "post": {
+        "tags": ["Topics"],
+        "summary": "Publish to topic",
+        "description": "Publishes a message to the topic. The message is delivered to all matching subscriptions:\n\n- **Queue subscriptions** — a copy of the message is added to the target queue.\n- **Webhook subscriptions** — an HTTP delivery is enqueued to the target URL.\n\nSubscriptions with a `filter` that doesn't match the message data are skipped (reported in `filtered`).\n\nMessage options (`priority`, `ttl`, `delay`) are passed through to queue subscriptions.",
+        "operationId": "publishToTopic",
+        "parameters": [
+          { "$ref": "#/components/parameters/TopicName" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["data"],
+                "properties": {
+                  "data": { "description": "Message payload — any JSON value." },
+                  "priority": { "type": "integer", "default": 0, "description": "Priority for queue subscriptions." },
+                  "ttl": { "type": "integer", "description": "TTL in ms for queue subscriptions." },
+                  "delay": { "type": "integer", "description": "Delay in ms for queue subscriptions." }
+                }
+              },
+              "examples": {
+                "simple": {
+                  "summary": "Simple publish",
+                  "value": { "data": { "orderId": 123, "status": "shipped" } }
+                },
+                "withOptions": {
+                  "summary": "With delivery options",
+                  "value": { "data": { "type": "important", "body": "alert" }, "priority": 10, "ttl": 60000 }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Publish result — shows which subscriptions received, filtered, or errored",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/TopicPublishResult" },
+                "example": {
+                  "delivered": ["order-processing", "https://example.com/webhook"],
+                  "filtered": ["analytics"],
+                  "errors": []
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": {
+            "description": "Topic not found",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/webhooks/deliveries": {
+      "get": {
+        "tags": ["Webhooks"],
+        "summary": "List webhook deliveries",
+        "description": "Returns webhook delivery log entries. Filter by `status`, `queue`, or `topic`. Results are ordered most-recent first. Delivery logs are automatically cleaned up after `WEBHOOK_LOG_TTL` (default 24 hours).",
+        "operationId": "listDeliveries",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Filter by delivery status",
+            "schema": { "type": "string", "enum": ["pending", "completed", "failed"] }
+          },
+          {
+            "name": "queue",
+            "in": "query",
+            "description": "Filter by source queue name",
+            "schema": { "type": "string", "example": "orders" }
+          },
+          {
+            "name": "topic",
+            "in": "query",
+            "description": "Filter by source topic name",
+            "schema": { "type": "string", "example": "order-events" }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Maximum number of results to return",
+            "schema": { "type": "integer", "default": 100, "minimum": 1, "example": 50 }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Delivery log entries",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "deliveries": { "type": "array", "items": { "$ref": "#/components/schemas/DeliveryLog" } }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" }
+        }
+      }
+    },
+    "/webhooks/deliveries/{id}": {
+      "get": {
+        "tags": ["Webhooks"],
+        "summary": "Get delivery details",
+        "description": "Returns the full delivery log entry for a specific webhook delivery, including attempt count, status codes, and error messages.",
+        "operationId": "getDeliveryById",
+        "parameters": [
+          { "$ref": "#/components/parameters/DeliveryId" }
+        ],
+        "responses": {
+          "200": {
+            "description": "Delivery details",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/DeliveryLog" }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": {
+            "description": "Delivery not found",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" }, "example": { "error": "Delivery not found" } } }
+          }
+        }
+      }
+    },
+    "/webhooks/deliveries/{id}/retry": {
+      "post": {
+        "tags": ["Webhooks"],
+        "summary": "Retry a failed delivery",
+        "description": "Re-enqueues a failed webhook delivery for another attempt. Only deliveries with `status: 'failed'` can be retried. The delivery is reset to `pending` with `attempt: 1`.",
+        "operationId": "retryDelivery",
+        "parameters": [
+          { "$ref": "#/components/parameters/DeliveryId" }
+        ],
+        "responses": {
+          "200": {
+            "description": "Delivery re-enqueued",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/DeliveryLog" }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": {
+            "description": "Delivery not found",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" }, "example": { "error": "Delivery not found" } } }
+          },
+          "409": {
+            "description": "Delivery is not in failed state",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" }, "example": { "error": "Only failed deliveries can be retried" } } }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "QueueName": {
+        "name": "name",
+        "in": "path",
+        "required": true,
+        "description": "Queue name",
+        "schema": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-\\.]{1,255}$", "example": "emails" }
+      },
+      "JobId": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "description": "Job UUID (v7, time-ordered)",
+        "schema": { "type": "string", "format": "uuid", "example": "019cf766-d351-74d5-b1b3-48bd1c4f40c4" }
+      },
+      "TopicName": {
+        "name": "name",
+        "in": "path",
+        "required": true,
+        "description": "Topic name",
+        "schema": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-\\.]{1,255}$", "example": "order-events" }
+      },
+      "DeliveryId": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "description": "Webhook delivery UUID",
+        "schema": { "type": "string", "format": "uuid", "example": "019cf770-a1b2-7123-b456-789012345678" }
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "required": ["error"],
+        "properties": {
+          "error": { "type": "string", "description": "Human-readable error message" }
+        },
+        "example": { "error": "Queue not found" }
+      },
+      "CreateQueueRequest": {
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_\\-\\.]{1,255}$",
+            "description": "Unique queue name. Alphanumeric, dashes, underscores, and dots. 1–255 characters.",
+            "example": "emails"
+          },
+          "defaultTTL": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Default time-to-live for messages in this queue (ms). Messages expire and are lazily deleted after this duration. Set `null` or omit for no expiry. Can be overridden per-message.",
+            "example": 60000
+          },
+          "maxRetries": {
+            "type": "integer",
+            "description": "Maximum number of times a message can be NACKed before being moved to the Dead Letter Queue. Env default: `DEFAULT_MAX_RETRIES` (3).",
+            "default": 3,
+            "minimum": 0,
+            "example": 5
+          },
+          "visibilityTimeout": {
+            "type": "integer",
+            "description": "Time (ms) a consumer has to ACK/NACK a message after acquiring it. If the deadline passes, a background sweep automatically NACKs the message. Env default: `DEFAULT_VISIBILITY_TIMEOUT` (30000).",
+            "default": 30000,
+            "minimum": 1000,
+            "example": 45000
+          }
+        }
+      },
+      "QueueMetadata": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string", "example": "emails" },
+          "createdAt": { "type": "string", "format": "date-time", "description": "ISO 8601 creation timestamp" },
+          "defaultTTL": { "type": "integer", "nullable": true, "description": "Default message TTL (ms) or null" },
+          "maxRetries": { "type": "integer", "description": "Max NACKs before DLQ", "example": 3 },
+          "visibilityTimeout": { "type": "integer", "description": "Default visibility timeout (ms)", "example": 30000 },
+          "paused": { "type": "boolean", "description": "Whether the queue is paused", "example": false },
+          "rateLimit": { "type": "number", "nullable": true, "description": "Consume rate limit (messages/second) or null", "example": null }
+        },
+        "example": {
+          "name": "emails",
+          "createdAt": "2026-03-17T12:00:00.000Z",
+          "defaultTTL": null,
+          "maxRetries": 3,
+          "visibilityTimeout": 30000,
+          "paused": false,
+          "rateLimit": null
+        }
+      },
+      "QueueStats": {
+        "type": "object",
+        "properties": {
+          "pending": { "type": "integer", "description": "Messages ready for consumption (excludes delayed)" },
+          "delayed": { "type": "integer", "description": "Messages waiting for their delay to expire" },
+          "acquired": { "type": "integer", "description": "Messages currently being processed by consumers" },
+          "completed": { "type": "integer", "description": "Successfully ACKed messages" },
+          "dlq": { "type": "integer", "description": "Messages in the Dead Letter Queue" },
+          "total": { "type": "integer", "description": "Sum of all statuses" }
+        },
+        "example": { "pending": 12, "delayed": 3, "acquired": 2, "completed": 150, "dlq": 1, "total": 168 }
+      },
+      "PublishRequest": {
+        "description": "Either a plain JSON payload (backward compatible), or a structured object with `data` + options.\n\nIf the body contains a `data` field, it is treated as structured format. Otherwise, the entire body becomes the payload.",
+        "type": "object",
+        "properties": {
+          "data": { "description": "Message payload — any JSON value (object, array, string, number, boolean, null)" },
+          "priority": {
+            "type": "integer",
+            "default": 0,
+            "description": "Higher value = consumed first. Messages with equal priority follow FIFO order.",
+            "example": 5
+          },
+          "ttl": {
+            "type": "integer",
+            "description": "Time-to-live in ms. Overrides the queue's `defaultTTL`. Message is lazily deleted on next consume attempt after expiry.",
+            "example": 300000
+          },
+          "delay": {
+            "type": "integer",
+            "description": "Delay in ms before the message becomes available for consumption. The message is invisible to consumers until `createdAt + delay`.",
+            "example": 10000
+          }
+        }
+      },
+      "BatchPublishRequest": {
+        "type": "object",
+        "required": ["messages"],
+        "properties": {
+          "messages": {
+            "type": "array",
+            "description": "Array of messages to publish. Each element supports the same fields as the single publish endpoint. Maximum 1000 (configurable via `MAX_BATCH_SIZE`).",
+            "items": { "$ref": "#/components/schemas/PublishRequest" },
+            "minItems": 1,
+            "maxItems": 1000
+          }
+        }
+      },
+      "Job": {
+        "type": "object",
+        "description": "A message (job) in the queue system.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "UUID v7 — time-ordered, sortable. Generated on publish."
+          },
+          "queueName": {
+            "type": "string",
+            "description": "The queue this job belongs to."
+          },
+          "createdAt": {
+            "type": "integer",
+            "description": "Epoch ms — when the job was published."
+          },
+          "acquiredAt": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Epoch ms — when a consumer acquired the job. `null` if pending."
+          },
+          "finishedAt": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Epoch ms — when the job was ACKed. `null` if not completed."
+          },
+          "status": {
+            "type": "string",
+            "enum": ["pending", "acquired", "completed", "dead-lettered"],
+            "description": "`pending` = waiting for consumer. `acquired` = being processed. `completed` = ACKed. `dead-lettered` = exceeded retries."
+          },
+          "deleteOnFinish": {
+            "type": "boolean",
+            "description": "If `true`, the job is deleted from storage on ACK. Controlled by `DELETE_ON_FINISH` env var."
+          },
+          "retryCount": {
+            "type": "integer",
+            "description": "Number of times this job has been NACKed or timed out. Incremented on each NACK."
+          },
+          "priority": {
+            "type": "integer",
+            "description": "Job priority. Higher = consumed first. Default 0."
+          },
+          "availableAt": {
+            "type": "integer",
+            "description": "Epoch ms — the job cannot be consumed before this timestamp. Equals `createdAt` if no delay was set."
+          },
+          "expiresAt": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Epoch ms — the job is lazily deleted after this timestamp. `null` = no expiry."
+          },
+          "visibilityDeadline": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Epoch ms — if the job is not ACK'd/NACK'd by this time, the background sweep treats it as a NACK. Set on acquire."
+          },
+          "data": {
+            "description": "The message payload — exactly what was provided at publish time."
+          }
+        },
+        "example": {
+          "id": "019cf766-d351-74d5-b1b3-48bd1c4f40c4",
+          "queueName": "emails",
+          "createdAt": 1773677237073,
+          "acquiredAt": null,
+          "finishedAt": null,
+          "status": "pending",
+          "deleteOnFinish": false,
+          "retryCount": 0,
+          "priority": 0,
+          "availableAt": 1773677237073,
+          "expiresAt": null,
+          "visibilityDeadline": null,
+          "data": { "to": "user@example.com", "subject": "Hello" }
+        }
+      },
+      "TopicMetadata": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string", "example": "order-events" },
+          "createdAt": { "type": "string", "format": "date-time", "description": "ISO 8601 creation timestamp" },
+          "subscriptions": { "type": "object", "description": "Map of subscription names to subscription objects" }
+        }
+      },
+      "AddSubscriptionRequest": {
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_\\-\\.]{1,255}$",
+            "description": "Unique subscription name within the topic.",
+            "example": "orders-sub"
+          },
+          "type": {
+            "type": "string",
+            "enum": ["queue", "webhook"],
+            "description": "Subscription type. Auto-detected if omitted: `url` present → `webhook`, `queue` present → `queue`."
+          },
+          "queue": {
+            "type": "string",
+            "description": "Target queue name (required for `queue` type).",
+            "example": "order-processing"
+          },
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "description": "Target webhook URL (required for `webhook` type). Must use `http://` or `https://`.",
+            "example": "https://example.com/webhook"
+          },
+          "secret": {
+            "type": "string",
+            "nullable": true,
+            "description": "HMAC-SHA256 signing secret for webhook deliveries.",
+            "example": "whsec_abc123"
+          },
+          "autoAck": {
+            "type": "boolean",
+            "default": false,
+            "description": "Ignored for topic webhook subscriptions (no source job to auto-acknowledge)."
+          },
+          "headers": {
+            "type": "object",
+            "additionalProperties": { "type": "string" },
+            "description": "Custom HTTP headers to include in webhook requests.",
+            "example": { "X-Api-Key": "my-key" }
+          },
+          "filter": {
+            "type": "object",
+            "nullable": true,
+            "description": "Filter object. Every key-value pair must exactly match the published message data (AND logic). `null` or omitted matches everything.",
+            "example": { "type": "order", "status": "shipped" }
+          }
+        }
+      },
+      "Subscription": {
+        "type": "object",
+        "description": "A topic subscription. Either routes to a queue or fires a webhook.",
+        "properties": {
+          "name": { "type": "string", "description": "Subscription name", "example": "orders-sub" },
+          "type": { "type": "string", "enum": ["queue", "webhook"], "description": "Subscription type" },
+          "queue": { "type": "string", "nullable": true, "description": "Target queue (for queue subscriptions)", "example": "order-processing" },
+          "url": { "type": "string", "nullable": true, "description": "Target URL (for webhook subscriptions)", "example": "https://example.com/webhook" },
+          "secret": { "type": "string", "nullable": true, "description": "HMAC secret (webhook only, never exposed via API)" },
+          "autoAck": { "type": "boolean", "description": "Auto-acknowledge source job on successful delivery (queue webhooks only)" },
+          "headers": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Custom headers (webhook only)" },
+          "filter": { "type": "object", "nullable": true, "description": "Message filter or null" },
+          "createdAt": { "type": "string", "format": "date-time" }
+        },
+        "example": {
+          "name": "orders-sub",
+          "type": "queue",
+          "queue": "order-processing",
+          "filter": null,
+          "createdAt": "2026-03-17T10:00:00.000Z"
+        }
+      },
+      "TopicPublishResult": {
+        "type": "object",
+        "properties": {
+          "delivered": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "Queue names or webhook URLs that received the message."
+          },
+          "filtered": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "Subscriptions skipped because their filter didn't match."
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "queue": { "type": "string", "nullable": true },
+                "url": { "type": "string", "nullable": true },
+                "error": { "type": "string" }
+              }
+            },
+            "description": "Subscriptions that failed (e.g. target queue deleted)."
+          }
+        },
+        "example": {
+          "delivered": ["order-processing", "https://example.com/webhook"],
+          "filtered": ["analytics"],
+          "errors": []
+        }
+      },
+      "WebhookConfig": {
+        "type": "object",
+        "required": ["url"],
+        "properties": {
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "description": "Webhook delivery URL. Must use `http://` or `https://`.",
+            "example": "https://example.com/webhook"
+          },
+          "secret": {
+            "type": "string",
+            "nullable": true,
+            "description": "HMAC-SHA256 signing secret. When set, each delivery includes an `X-LightMQ-Signature` header.",
+            "example": "whsec_abc123"
+          },
+          "autoAck": {
+            "type": "boolean",
+            "default": false,
+            "description": "If `true`, the source message is automatically marked as completed when the webhook receives a 2xx response. Consumers will not see the message."
+          },
+          "headers": {
+            "type": "object",
+            "additionalProperties": { "type": "string" },
+            "description": "Custom HTTP headers included in every webhook request.",
+            "example": { "X-Api-Key": "my-key" }
+          }
+        }
+      },
+      "WebhookConfigResponse": {
+        "type": "object",
+        "properties": {
+          "url": { "type": "string", "format": "uri", "example": "https://example.com/webhook" },
+          "secret": { "type": "string", "nullable": true, "description": "Masked as `\"(set)\"` when configured, `null` when not set.", "example": "(set)" },
+          "autoAck": { "type": "boolean", "example": false },
+          "headers": { "type": "object", "additionalProperties": { "type": "string" } },
+          "createdAt": { "type": "string", "format": "date-time" }
+        },
+        "example": {
+          "url": "https://example.com/webhook",
+          "secret": "(set)",
+          "autoAck": false,
+          "headers": {},
+          "createdAt": "2026-03-17T10:00:00.000Z"
+        }
+      },
+      "DeliveryLog": {
+        "type": "object",
+        "description": "Webhook delivery log entry. Tracks the status and history of a single webhook delivery attempt.",
+        "properties": {
+          "id": { "type": "string", "format": "uuid", "description": "Delivery UUID" },
+          "targetUrl": { "type": "string", "format": "uri", "description": "Webhook URL" },
+          "sourceQueue": { "type": "string", "nullable": true, "description": "Source queue name (null for topic webhooks)" },
+          "sourceTopic": { "type": "string", "nullable": true, "description": "Source topic name (null for queue webhooks)" },
+          "sourceJobId": { "type": "string", "nullable": true, "description": "Source job ID (null for topic webhooks)" },
+          "status": { "type": "string", "enum": ["pending", "completed", "failed"], "description": "`pending` = in-flight or queued for retry. `completed` = 2xx received. `failed` = all attempts exhausted." },
+          "attempt": { "type": "integer", "description": "Last attempt number (0 = not yet attempted)" },
+          "lastStatusCode": { "type": "integer", "nullable": true, "description": "HTTP status code from the last attempt" },
+          "lastError": { "type": "string", "nullable": true, "description": "Error message from the last attempt (network errors, timeouts)" },
+          "createdAt": { "type": "integer", "description": "Epoch ms — when the delivery was enqueued" },
+          "deliveredAt": { "type": "integer", "nullable": true, "description": "Epoch ms — when the delivery succeeded (null if not yet delivered)" }
+        },
+        "example": {
+          "id": "019cf770-a1b2-7123-b456-789012345678",
+          "targetUrl": "https://example.com/webhook",
+          "sourceQueue": "orders",
+          "sourceTopic": null,
+          "sourceJobId": "019cf766-d351-74d5-b1b3-48bd1c4f40c4",
+          "status": "completed",
+          "attempt": 1,
+          "lastStatusCode": 200,
+          "lastError": null,
+          "createdAt": 1773677240000,
+          "deliveredAt": 1773677241500
+        }
+      },
+      "WebhookPayload": {
+        "type": "object",
+        "description": "The JSON body sent to webhook URLs. This is what your webhook endpoint receives.",
+        "properties": {
+          "event": { "type": "string", "enum": ["message.delivered"], "description": "Event type" },
+          "queue": { "type": "string", "nullable": true, "description": "Source queue name" },
+          "topic": { "type": "string", "nullable": true, "description": "Source topic name" },
+          "messageId": { "type": "string", "nullable": true, "description": "Source message ID" },
+          "data": { "description": "The original message payload" },
+          "timestamp": { "type": "string", "format": "date-time", "description": "ISO 8601 delivery timestamp" }
+        },
+        "example": {
+          "event": "message.delivered",
+          "queue": "orders",
+          "topic": null,
+          "messageId": "019cf766-d351-74d5-b1b3-48bd1c4f40c4",
+          "data": { "orderId": 123, "status": "shipped" },
+          "timestamp": "2026-03-17T10:00:01.500Z"
+        }
+      }
+    },
+    "responses": {
+      "BadRequest": {
+        "description": "Invalid request — missing required field or malformed body",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" }, "example": { "error": "payload is required" } } }
+      },
+      "Unauthorized": {
+        "description": "Missing or invalid Basic Auth credentials. Only returned when `API_KEY` and `API_SECRET` are configured.",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" }, "example": { "error": "Unauthorized" } } }
+      },
+      "NotFound": {
+        "description": "Queue or job not found",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" }, "example": { "error": "Queue not found" } } }
+      }
+    },
+    "securitySchemes": {
+      "basicAuth": {
+        "type": "http",
+        "scheme": "basic",
+        "description": "HTTP Basic Auth. Username = `API_KEY`, Password = `API_SECRET` environment variables.\n\nWhen both `API_KEY` and `API_SECRET` are empty, authentication is **disabled** and all endpoints are public.\n\nThe `/docs` endpoint is always accessible without authentication."
+      }
+    }
+  }
+}

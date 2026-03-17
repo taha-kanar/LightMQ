@@ -1,0 +1,8 @@
+node_modules
+.env
+.git
+.claude
+test
+Dockerfile*
+docker-compose*
+*.md
