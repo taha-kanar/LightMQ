@@ -577,7 +577,7 @@ All benchmarks run on a single Node.js process (v24.12.0, linux x64) with in-mem
 
 ### Publish & Consume Throughput
 
-![Throughput](assets/chart-throughput.svg)
+![Throughput](assets/chart-throughput.png)
 
 Publish and consume remain stable at **~6K req/s** regardless of backlog size — the priority heap gives O(log n) insert/extract.
 
@@ -591,7 +591,7 @@ Publish and consume remain stable at **~6K req/s** regardless of backlog size �
 
 ### Batch Consume (effective msg/s)
 
-![Batch](assets/chart-batch.svg)
+![Batch](assets/chart-batch.png)
 
 Batch operations multiply throughput. Batch 1000 delivers **7.4M msg/s** at small backlogs, settling to ~170K msg/s at 1M+.
 
@@ -605,7 +605,7 @@ Batch operations multiply throughput. Batch 1000 delivers **7.4M msg/s** at smal
 
 ### Memory Usage
 
-![Memory](assets/chart-memory.svg)
+![Memory](assets/chart-memory.png)
 
 | Backlog | After Fill | Under Load | Per 1K messages |
 |---------|------------|------------|-----------------|
@@ -616,19 +616,19 @@ Batch operations multiply throughput. Batch 1000 delivers **7.4M msg/s** at smal
 
 ### Lifecycle & ACK
 
-![Lifecycle](assets/chart-lifecycle.svg)
+![Lifecycle](assets/chart-lifecycle.png)
 
 Full lifecycle (publish + consume + ack, serial) holds steady at **~700 ops/s**. ACK throughput: **~3K ops/s**.
 
 ### Stats & Peek
 
-![Stats & Peek](assets/chart-stats-peek.svg)
+![Stats & Peek](assets/chart-stats-peek.png)
 
 Peek stays fast (~3K/s) at all backlog sizes. Stats degrades with backlog because it counts delayed jobs by scanning the heap — from 2K/s at 10K to 12/s at 5M.
 
 ### CPU Usage
 
-![CPU](assets/chart-cpu.svg)
+![CPU](assets/chart-cpu.png)
 
 Consume typically uses 100-200% CPU (1-2 cores). Fill peaks at 400-500% for large backlogs due to heap insertion pressure.
 
