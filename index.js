@@ -19,9 +19,22 @@ const app = express();
 
 const PORT = process.env.PORT || 9834;
 const CORS_ORIGIN = process.env.CORS ? process.env.CORS.split(',') : '*';
+const startedAt = new Date();
 
 app.use(cors({ origin: CORS_ORIGIN }));
 app.use(express.json());
+
+// Health endpoint (no auth required)
+app.get('/health', (req, res) => {
+    const { getHealthStats } = require('@services/queue');
+    const stats = getHealthStats();
+    res.json({
+        status: 'ok',
+        uptime: Math.floor((Date.now() - startedAt.getTime()) / 1000),
+        startedAt: startedAt.toISOString(),
+        ...stats,
+    });
+});
 
 // Static files & API docs (no auth required)
 app.use(express.static(path.join(__dirname, 'public')));

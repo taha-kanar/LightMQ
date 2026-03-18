@@ -755,6 +755,28 @@ async function requeueDLQMessage(queueName, jobId) {
     return { ...job, data: decompressData(job.data) };
 }
 
+// --- Health Stats (aggregate across all queues) ---
+
+function getHealthStats() {
+    const totals = { pending: 0, acquired: 0, completed: 0, deadLettered: 0 };
+    for (const name of queueNames) {
+        if (name.startsWith('__lightmq_')) continue;
+        const c = counters(name);
+        totals.pending += c.pending;
+        totals.acquired += c.acquired;
+        totals.completed += c.completed;
+        totals.deadLettered += c.dlq;
+    }
+    totals.total = totals.pending + totals.acquired + totals.completed + totals.deadLettered;
+    return {
+        queues: {
+            count: Array.from(queueNames).filter(n => !n.startsWith('__lightmq_')).length,
+            names: Array.from(queueNames).filter(n => !n.startsWith('__lightmq_')),
+        },
+        jobs: totals,
+    };
+}
+
 // --- Stats & Peek (#12 — cap peek iteration) ---
 
 async function getQueueStats(queueName) {
@@ -969,6 +991,7 @@ module.exports = {
     moveToDLQ,
     getDLQMessages,
     requeueDLQMessage,
+    getHealthStats,
     getQueueStats,
     peekJobs,
     forceCompleteJob,
